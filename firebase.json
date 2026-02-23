@@ -1,0 +1,33 @@
+{
+  "functions": {
+    "source": "functions"
+  },
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**",
+      "functions/**",
+      ".recovery/**"
+    ],
+    "rewrites": [
+      {
+        "source": "/wheel-o-anything",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/wheel-o-anything/",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/wheel-o-anything/display",
+        "destination": "/display.html"
+      },
+      {
+        "source": "/wheel-o-anything/display/",
+        "destination": "/display.html"
+      }
+    ]
+  }
+}

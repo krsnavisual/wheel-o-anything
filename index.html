@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wheel-O-Anything | Admin</title>
+  <meta name="description" content="Panel Admin - Undian Interaktif untuk Kebutuhan Event.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Wheel-O-Anything | Admin">
+  <meta property="og:description" content="Panel Admin - Undian Interaktif untuk Kebutuhan Event.">
+  <meta property="og:image" content="https://wheel-o-anything.web.app/assets/wheeloany-og.png?v=20260211b">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#121722">
+  <link rel="icon" href="https://wheel-o-anything.web.app/assets/favicon.ico?v=20260211b" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="https://wheel-o-anything.web.app/assets/favicon-32x32.png?v=20260211b">
+  <link rel="icon" type="image/png" sizes="16x16" href="https://wheel-o-anything.web.app/assets/favicon-16x16.png?v=20260211b">
+  <link rel="apple-touch-icon" href="https://wheel-o-anything.web.app/assets/apple-touch-icon.png?v=20260211b">
+  <link rel="stylesheet" href="https://wheel-o-anything.web.app/styles.css?v=20260211b">
+</head>
+<body class="admin-page page-preparing">
+  <div id="pageLoader" class="page-loader" role="status" aria-live="polite" aria-label="Memuat panel admin">
+    <div class="page-loader-card">
+      <div class="page-loader-spinner" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <main class="admin-shell">
+    <header class="admin-header card">
+      <div class="admin-brand">
+        <img class="admin-brand-logo" src="https://wheel-o-anything.web.app/assets/logo%20krsna%20new%20color.png?v=20260211b" alt="Krsna Visual Logo">
+        <div class="admin-brand-text">
+          <h1>Wheel-O-Anything</h1>
+          <p class="subtitle">Panel Admin - Undian Interaktif untuk Kebutuhan Event</p>
+        </div>
+      </div>
+      <div class="admin-header-controls">
+        <div class="room-row header-room-row">
+          <label class="field-label field-label-with-icon" for="roomIdInput">
+            <span class="field-label-icon field-label-icon-key" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false">
+                <circle cx="7.5" cy="11.5" r="3.5"></circle>
+                <path d="M11 11.5h10"></path>
+                <path d="M17 11.5v3"></path>
+                <path d="M20 11.5v2"></path>
+              </svg>
+            </span>
+            <span>Event ID</span>
+            <span class="field-required-mark" aria-hidden="true">*</span>
+          </label>
+          <div class="room-inline">
+            <div class="room-input-wrap">
+              <input id="roomIdInput" type="text" maxlength="64" class="number-input room-input" value="" placeholder="e.g. afterparty" data-help="Event ID unik memisahkan sesi antar pengguna lain.">
+              <span id="roomVerifiedBadge" class="room-verified-badge" hidden aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                  <path class="badge-shape" d="M12 1.9l2.24 1.6 2.71-.52 1.33 2.42 2.52 1.13-.26 2.75 1.78 2.11-1.78 2.11.26 2.75-2.52 1.13-1.33 2.42-2.71-.52L12 22.1l-2.24-1.6-2.71.52-1.33-2.42-2.52-1.13.26-2.75-1.78-2.11 1.78-2.11-.26-2.75 2.52-1.13 1.33-2.42 2.71.52L12 1.9z"></path>
+                  <path class="badge-check" d="M6.9 12.3l2.8 2.9 7-7"></path>
+                </svg>
+              </span>
+            </div>
+            <button id="generateDisplayLinkBtn" type="button" class="btn ghost compact generate-link-btn" data-help="Salin tautan display untuk dibuka di tab/device lain.">
+              <span class="btn-icon-link" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                  <path d="M10 13a5 5 0 0 0 7.54.54l2-2a5 5 0 0 0-7.07-7.07L11.34 5.6"></path>
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-2 2a5 5 0 1 0 7.07 7.07L12.66 18.4"></path>
+                </svg>
+              </span>
+              <span>Display</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <section class="admin-bottom-grid">
+      <article class="card winner-summary-card">
+        <div class="winner-summary-heading">
+          <p class="section-title section-title-with-icon">
+            <span class="section-title-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false">
+                <circle cx="12" cy="5.2" r="2"></circle>
+                <path d="M12 7.2v6.3"></path>
+                <rect x="6" y="13.5" width="12" height="5" rx="2"></rect>
+              </svg>
+            </span>
+            <span>Kontrol Putaran</span>
+          </p>
+          <button id="adminRoleBadge" type="button" class="status-role-badge" data-role="admin" data-clickable="0" disabled data-help="Take Over?">
+            <span id="adminRoleBadgeLabel" class="status-role-badge-label">ADMIN</span>
+            <span class="status-role-badge-icon" aria-hidden="true">
+              <svg class="status-role-icon status-role-icon-admin" viewBox="0 0 24 24" focusable="false">
+                <path d="M12 3 5 6v5c0 4.4 2.9 8.4 7 9.8 4.1-1.4 7-5.4 7-9.8V6z"></path>
+                <path d="m9.2 11.9 1.8 1.9 3.8-3.9"></path>
+              </svg>
+              <svg class="status-role-icon status-role-icon-view-only" viewBox="0 0 24 24" focusable="false">
+                <path d="M2.5 12s3.2-5 9.5-5 9.5 5 9.5 5-3.2 5-9.5 5-9.5-5-9.5-5z"></path>
+                <circle cx="12" cy="12" r="2.5"></circle>
+              </svg>
+            </span>
+          </button>
+        </div>
+        <div class="winner-summary-row">
+          <div class="winner-card winner-card-standalone" data-help="Menampilkan pemenang terbaru beserta konteksnya.">
+            <p class="winner-label">Pemenang Terakhir</p>
+            <p id="lastWinnerValue" class="winner-name">-</p>
+            <p id="lastWinnerMeta" class="winner-meta">Menunggu putaran</p>
+          </div>
+          <div class="winner-spin-inline">
+            <button id="spinBtn" type="button" class="btn primary" data-help="Tombol control Wheel.">SPIN</button>
+          </div>
+        </div>
+        <div class="status-indicator-grid control-status-bar" data-help="Ringkasan status real-time.">
+          <div class="status-indicator" data-tone="warn">
+            <p class="status-indicator-label" aria-label="Display">
+              <span class="status-indicator-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                  <path d="M2 16a6 6 0 0 1 6 6"></path>
+                  <path d="M2 12a10 10 0 0 1 10 10"></path>
+                  <circle cx="2.5" cy="20.5" r="1"></circle>
+                  <rect x="8" y="4" width="14" height="10" rx="2"></rect>
+                </svg>
+              </span>
+            </p>
+            <p id="panelIndicatorDisplay" class="status-indicator-value">DISCONNECTED</p>
+          </div>
+          <div class="status-indicator" data-tone="info">
+            <p class="status-indicator-label" aria-label="Fase">
+              <span class="status-indicator-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                  <path d="M3 12h3l3 7 6-14 3 7h3"></path>
+                </svg>
+              </span>
+            </p>
+            <p id="panelIndicatorRound" class="status-indicator-value">SETUP</p>
+          </div>
+          <div class="status-indicator" data-tone="warn">
+            <p class="status-indicator-label" aria-label="Peserta">
+              <span class="status-indicator-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                  <circle cx="8.8" cy="8" r="2.8"></circle>
+                  <path d="M3.4 19a5.4 5.4 0 0 1 10.8 0"></path>
+                  <circle cx="16.7" cy="8.9" r="2.2"></circle>
+                  <path d="M13.2 18.9a4.4 4.4 0 0 1 7.4 0"></path>
+                </svg>
+              </span>
+            </p>
+            <p id="panelIndicatorEntries" class="status-indicator-value">NONE</p>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="admin-grid">
+      <article class="card">
+        <p class="section-title section-title-with-icon">
+          <span class="section-title-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+              <circle cx="8.5" cy="7" r="4"></circle>
+              <path d="M20 8v6"></path>
+              <path d="M23 11h-6"></path>
+            </svg>
+          </span>
+          <span>Data Peserta</span>
+        </p>
+        <div class="entries-tab-nav" role="tablist" aria-label="Tab daftar">
+          <button id="entriesTabNamesBtn" type="button" class="entries-tab-btn active" role="tab" aria-controls="entriesTabNamesPanel" aria-selected="true" data-help="Tab untuk daftar peserta yang akan diundi.">
+            <span class="entries-tab-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false">
+                <path d="M8 6h12"></path>
+                <path d="M8 12h12"></path>
+                <path d="M8 18h12"></path>
+                <circle cx="4.5" cy="6" r="1"></circle>
+                <circle cx="4.5" cy="12" r="1"></circle>
+                <circle cx="4.5" cy="18" r="1"></circle>
+              </svg>
+            </span>
+            <span>Peserta</span>
+          </button>
+          <button id="entriesTabWinnersBtn" type="button" class="entries-tab-btn" role="tab" aria-controls="entriesTabWinnersPanel" aria-selected="false" data-help="Tab untuk riwayat pemenang.">
+            <span class="entries-tab-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false">
+                <path d="M8 4h8v4a4 4 0 0 1-8 0z"></path>
+                <path d="M16 6h3a1 1 0 0 1 1 1v1a4 4 0 0 1-4 4"></path>
+                <path d="M8 6H5a1 1 0 0 0-1 1v1a4 4 0 0 0 4 4"></path>
+                <path d="M12 12v4"></path>
+                <path d="M10 16h4"></path>
+                <path d="M9 20h6"></path>
+              </svg>
+            </span>
+            <span>Pemenang</span>
+          </button>
+        </div>
+
+        <section id="entriesTabNamesPanel" class="entries-tab-panel" role="tabpanel" aria-labelledby="entriesTabNamesBtn">
+          <div class="winner-history-header">
+            <p class="field-label winner-history-title field-label-with-icon">
+              <span class="field-label-icon field-label-icon-plus" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                  <path d="M12 8v8"></path>
+                  <path d="M8 12h8"></path>
+                </svg>
+              </span>
+              <span>Input Peserta</span>
+            </p>
+            <div class="entries-count-tools">
+              <button id="clearEntriesBtn" type="button" class="btn ghost compact btn-icon-left" data-help="Hapus semua data peserta.">
+                <span class="btn-icon-copy" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false">
+                    <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zm3.5-9h1v8h-1v-8zm4 0h1v8h-1v-8zM15.5 4l-1-1h-5l-1 1H5v2h14V4z"></path>
+                  </svg>
+                </span>
+                <span>Clear</span>
+              </button>
+              <span id="entryCount" class="entries-count-value" data-sync="pending" aria-live="polite">
+                <span id="entryCountText">0 DATA</span>
+                <span id="entryCountChecks" class="entries-count-checks" aria-hidden="true" hidden>
+                  <span class="entry-check check-1">&#10003;</span>
+                  <span class="entry-check check-2">&#10003;</span>
+                </span>
+              </span>
+            </div>
+          </div>
+          <div class="entries-input-wrap">
+            <button id="pasteEntriesBtn" type="button" class="entries-paste-btn" aria-label="Paste data peserta dari clipboard" data-help="Paste ke kolom peserta (Ctrl+V).">
+              <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+                <path d="M8 4H6v14h10v2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h2v2zm10-2 4 4v12a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7zm0 2h-7v14h9V7h-2V4z"></path>
+              </svg>
+              <span class="entries-paste-label" aria-hidden="true">Paste</span>
+            </button>
+            <textarea id="entriesInput" class="entries-input" spellcheck="false" placeholder="data 1&#10;data 2&#10;data 3&#10;data 4&#10;data 5&#10;data 6&#10;data 7&#10;data 8&#10;..." data-help="Satu nama per baris. Daftar tersinkron ke display."></textarea>
+            <div id="entriesEventRequiredOverlay" class="entries-event-required-overlay" hidden aria-hidden="true">
+              <p>Event ID masih kosong...</p>
+            </div>
+          </div>
+          <div class="entries-tools">
+            <div class="entries-actions-left">
+              <button id="shuffleEntriesBtn" type="button" class="btn ghost compact btn-icon-left" data-help="Acak urutan daftar nama.">
+                <span class="btn-icon-link" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false">
+                    <polyline points="16 3 21 3 21 8"></polyline>
+                    <line x1="4" y1="20" x2="21" y2="3"></line>
+                    <polyline points="21 16 21 21 16 21"></polyline>
+                    <line x1="15" y1="15" x2="21" y2="21"></line>
+                    <line x1="4" y1="4" x2="9" y2="9"></line>
+                  </svg>
+                </span>
+                <span>Shuffle</span>
+              </button>
+              <button id="sortEntriesBtn" type="button" class="btn ghost compact btn-icon-left" data-help="Urutkan sesuai alfabet.">
+                <span class="btn-icon-copy" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false">
+                    <path d="M7 3 3 7h3v14h2V7h3L7 3zm10 18 4-4h-3V3h-2v14h-3l4 4z"></path>
+                  </svg>
+                </span>
+                <span>Sort A-Z</span>
+              </button>
+            </div>
+            <label class="checkbox entries-auto-remove-inline" data-help="Jika aktif, pemenang dihapus dari daftar peserta.">
+              <input id="autoRemoveWinner" type="checkbox" checked>
+              <span>Auto-remove Pemenang</span>
+            </label>
+          </div>
+          <div id="entriesPanelLoader" class="entries-panel-loader" hidden>
+            <div class="entries-panel-loader-card">
+              <div class="entries-loader-skeleton" aria-hidden="true">
+                <span class="entries-loader-line"></span>
+                <span class="entries-loader-line"></span>
+                <span class="entries-loader-line"></span>
+                <span class="entries-loader-line short"></span>
+              </div>
+              <p id="entriesPanelLoaderText" class="entries-loader-text">Memuat data peserta...</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="entriesTabWinnersPanel" class="entries-tab-panel" role="tabpanel" aria-labelledby="entriesTabWinnersBtn" hidden>
+          <div class="winner-history-header">
+            <p class="field-label winner-history-title field-label-with-icon">
+              <span class="field-label-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false">
+                  <path d="m12 3 2.65 5.38 5.94.86-4.29 4.18 1.01 5.91L12 16.53 6.69 19.33l1.01-5.91L3.41 9.24l5.94-.86z"></path>
+                </svg>
+              </span>
+              <span>Riwayat Pemenang</span>
+            </p>
+            <div class="winner-history-actions">
+              <button id="exportWinnerHistoryBtn" type="button" class="btn ghost compact btn-icon-left" data-help="Ekspor ke WA atau file .txt">
+                <span class="btn-icon-copy" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false">
+                    <path d="M5 20h14v-2H5v2zm7-18v10.17l3.59-3.58L17 10l-5 5-5-5 1.41-1.41L11 12.17V2h1z"></path>
+                  </svg>
+                </span>
+                <span>Export</span>
+              </button>
+              <button id="clearWinnerHistoryBtn" type="button" class="btn ghost compact btn-icon-left" data-help="Hapus/kembalikan ke daftar.">
+                <span class="btn-icon-copy" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false">
+                    <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zm3.5-9h1v8h-1v-8zm4 0h1v8h-1v-8zM15.5 4l-1-1h-5l-1 1H5v2h14V4z"></path>
+                  </svg>
+                </span>
+                <span>Clear</span>
+              </button>
+            </div>
+          </div>
+          <p id="winnerHistoryEmpty" class="winner-history-empty">Belum ada pemenang.</p>
+          <ol id="winnerHistoryList" class="winner-history-list" data-help="Daftar pemenang. Gunakan tombol x untuk anulir."></ol>
+        </section>
+      </article>
+
+      <article class="card">
+        <p class="section-title section-title-with-icon">
+          <span class="section-title-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <line x1="4" y1="21" x2="4" y2="14"></line>
+              <line x1="4" y1="10" x2="4" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12" y2="3"></line>
+              <line x1="20" y1="21" x2="20" y2="16"></line>
+              <line x1="20" y1="12" x2="20" y2="3"></line>
+              <line x1="2" y1="14" x2="6" y2="14"></line>
+              <line x1="10" y1="8" x2="14" y2="8"></line>
+              <line x1="18" y1="16" x2="22" y2="16"></line>
+            </svg>
+          </span>
+          <span>Konfigurasi</span>
+        </p>
+        <div class="control-stack">
+          <div class="spin-config-row">
+            <div class="duration-field">
+              <div class="duration-header">
+                <label class="field-label field-label-with-icon" for="minSpinSeconds">
+                  <span class="field-label-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <circle cx="12" cy="13" r="7"></circle>
+                      <path d="M12 13V9"></path>
+                      <path d="M9 3h6"></path>
+                      <path d="M12 6V3"></path>
+                      <path d="M18.5 7.5 20 6"></path>
+                    </svg>
+                  </span>
+                  <span>Durasi Spin</span>
+                </label>
+                <span id="minSpinSecondsValue" class="duration-slider-value">5 detik</span>
+              </div>
+              <input id="minSpinSeconds" type="range" min="3" max="15" step="1" value="5" class="duration-slider" data-help="Atur durasi SPIN.">
+            </div>
+          </div>
+        </div>
+
+        <div class="appearance-panel">
+          <p class="field-label field-label-with-icon">
+            <span class="field-label-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false">
+                <path d="M12 3a9 9 0 1 0 0 18h1.4a2.4 2.4 0 1 0 0-4.8H12a2.6 2.6 0 0 1-2.6-2.6A2.6 2.6 0 0 1 12 11h5a4 4 0 0 0 0-8z"></path>
+                <circle cx="6.8" cy="10" r="1.1"></circle>
+                <circle cx="9.8" cy="7.4" r="1.1"></circle>
+                <circle cx="13.9" cy="7.2" r="1.1"></circle>
+              </svg>
+            </span>
+            <span>Tampilan Wheel</span>
+          </p>
+          <select id="slicePalette" class="select-input" data-help="Ubah warna Wheel."></select>
+          <div id="customAppearanceControls" class="custom-appearance" hidden>
+            <fieldset class="custom-color-count-group">
+              <label class="custom-color-count-option" data-help="Kombinasi dua warna.">
+                <input type="radio" name="customColorCount" value="2" checked>
+                <span>2 warna</span>
+              </label>
+              <label class="custom-color-count-option" data-help="Kombinasi tiga warna.">
+                <input type="radio" name="customColorCount" value="3">
+                <span>3 warna</span>
+              </label>
+              <label class="custom-color-count-option" data-help="Kombinasi empat warna.">
+                <input type="radio" name="customColorCount" value="4">
+                <span>4 warna</span>
+              </label>
+            </fieldset>
+            <div class="custom-color-grid">
+              <label class="custom-color-item" for="customColor1" data-help="Pilih warna untuk pola slice.">
+                <input id="customColor1" type="color" value="#8b5cf6" aria-label="Warna custom 1">
+              </label>
+              <label class="custom-color-item" for="customColor2" data-help="Pilih warna untuk pola slice.">
+                <input id="customColor2" type="color" value="#14c7b8" aria-label="Warna custom 2">
+              </label>
+              <label id="customColor3Wrap" class="custom-color-item" for="customColor3" data-help="Pilih warna untuk pola slice.">
+                <input id="customColor3" type="color" value="#b48cff" aria-label="Warna custom 3">
+              </label>
+              <label id="customColor4Wrap" class="custom-color-item" for="customColor4" data-help="Pilih warna untuk pola slice.">
+                <input id="customColor4" type="color" value="#ffd166" aria-label="Warna custom 4">
+              </label>
+            </div>
+          </div>
+          <div id="palettePreview" class="palette-preview" aria-hidden="true"></div>
+          <fieldset class="text-color-control">
+            <legend class="field-label">Teks</legend>
+            <div class="text-color-switch-row">
+              <span class="text-color-switch-label">Hitam</span>
+              <label class="text-color-switch" aria-label="Pilih warna teks nama" data-help="Ubah warna teks peserta.">
+                <input id="sliceTextColorSwitch" type="checkbox" aria-label="Switch warna teks nama">
+                <span class="text-color-switch-track"></span>
+              </label>
+              <span class="text-color-switch-label">Putih</span>
+              <label class="audio-tick-icon-toggle" data-help="Aktifkan/nonaktifkan efek suara.">
+                <input id="spinTickAudioEnabled" type="checkbox" checked aria-label="Audio Tick">
+                <span class="audio-tick-icon" aria-hidden="true">
+                  <svg class="icon-audio-on" viewBox="0 0 24 24" focusable="false">
+                    <path d="M14.5 4.5 9.5 8.5H6.5v7h3l5 4z"></path>
+                    <path d="M17.5 9.5a3.5 3.5 0 0 1 0 5"></path>
+                    <path d="M19.8 7a7 7 0 0 1 0 10"></path>
+                  </svg>
+                  <svg class="icon-audio-off" viewBox="0 0 24 24" focusable="false">
+                    <path d="M14.5 4.5 9.5 8.5H6.5v7h3l5 4z"></path>
+                    <line x1="19.5" y1="4.5" x2="4.5" y2="19.5"></line>
+                  </svg>
+                </span>
+                <span class="audio-tick-text" aria-hidden="true">SFX</span>
+              </label>
+            </div>
+          </fieldset>
+        </div>
+
+        <div class="banner-context-panel">
+          <p class="field-label field-label-with-icon">
+            <span class="field-label-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false">
+                <rect x="3" y="5" width="13" height="13" rx="2"></rect>
+                <path d="m10.3 10.7 6.2-6.2"></path>
+                <path d="m14.4 2.8 2.4 2.4"></path>
+                <path d="m9.5 11.5.8-2.7 1.9 1.9-2.7.8z"></path>
+              </svg>
+            </span>
+            <span>Tampilan Banner</span>
+          </p>
+          <div class="spin-config-row banner-context-row">
+            <div class="banner-context-field">
+              <label class="field-label field-label-with-icon" for="winnerCategoryInput">
+                <span class="field-label-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false">
+                    <path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3.4 13.4a2 2 0 0 1 0-2.8L10.6 3.4a2 2 0 0 1 1.4-.6h7a2 2 0 0 1 2 2v7a2 2 0 0 1-.4 1.2z"></path>
+                    <circle cx="15.2" cy="8.8" r="1.2"></circle>
+                  </svg>
+                </span>
+                <span>Kategori</span>
+              </label>
+              <input id="winnerCategoryInput" type="text" maxlength="80" class="number-input" placeholder="Opsional" data-help="Akan tampil di atas nama pemenang.">
+            </div>
+            <div class="banner-context-field">
+              <label class="field-label field-label-with-icon" for="winnerPrizeInput">
+                <span class="field-label-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" focusable="false">
+                    <rect x="3" y="8" width="18" height="4" rx="1"></rect>
+                    <path d="M12 8v13"></path>
+                    <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"></path>
+                    <path d="M7.5 8a2.5 2.5 0 0 1 0-5C9.2 3 10.5 4.3 12 8"></path>
+                    <path d="M16.5 8a2.5 2.5 0 0 0 0-5C14.8 3 13.5 4.3 12 8"></path>
+                  </svg>
+                </span>
+                <span>Hadiah</span>
+              </label>
+              <input id="winnerPrizeInput" type="text" maxlength="120" class="number-input" placeholder="Opsional" data-help="Akan tampil di bawah nama pemenang.">
+            </div>
+          </div>
+        </div>
+
+      </article>
+    </section>
+
+    <footer class="admin-lower">
+      <p>&copy;2026 Krsna Visual. All rights reserved.</p>
+      <p>Developed for event professionals &amp; VJ community.</p>
+      <p>Questions? Hit me on Instagram <a href="https://instagram.com/krisnatalio" target="_blank" rel="noopener noreferrer">@krisnatalio</a></p>
+      <p>Version 1.0 &middot; Updated 2026</p>
+    </footer>
+  </main>
+
+  <div id="winnerDecisionDialog" class="winner-decision-dialog" hidden>
+    <div class="winner-decision-backdrop"></div>
+    <section class="winner-decision-panel" role="dialog" aria-modal="true" aria-labelledby="winnerDecisionTitle">
+      <p id="winnerDecisionTitle" class="winner-decision-title">Tindakan</p>
+      <p id="winnerDecisionMessage" class="winner-decision-message">Pilih tindakan untuk data pemenang.</p>
+      <div class="winner-decision-actions">
+        <button id="winnerDecisionRestoreBtn" type="button" class="btn success">Kembalikan ke Daftar Peserta</button>
+        <button id="winnerDecisionDeleteBtn" type="button" class="btn ghost">Hapus Permanen</button>
+        <button id="winnerDecisionCancelBtn" type="button" class="btn ghost">Batal</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="takeOverConfirmDialog" class="winner-decision-dialog" hidden>
+    <div class="winner-decision-backdrop"></div>
+    <section class="winner-decision-panel" role="dialog" aria-modal="true" aria-labelledby="takeOverConfirmTitle">
+      <p id="takeOverConfirmTitle" class="winner-decision-title">Konfirmasi</p>
+      <p id="takeOverConfirmMessage" class="winner-decision-message">Panel admin terbuka di tab/device lain. Pindahkan kontrol?</p>
+      <div class="winner-decision-actions">
+        <button id="takeOverConfirmAcceptBtn" type="button" class="btn success">Take Over</button>
+        <button id="takeOverConfirmCancelBtn" type="button" class="btn ghost">Batal</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="clearEntriesConfirmDialog" class="winner-decision-dialog" hidden>
+    <div class="winner-decision-backdrop"></div>
+    <section class="winner-decision-panel" role="dialog" aria-modal="true" aria-labelledby="clearEntriesConfirmTitle">
+      <p id="clearEntriesConfirmTitle" class="winner-decision-title">Konfirmasi</p>
+      <p id="clearEntriesConfirmMessage" class="winner-decision-message">Seluruh daftar peserta akan dihapus. Lanjutkan?</p>
+      <div class="winner-decision-actions">
+        <button id="clearEntriesConfirmAcceptBtn" type="button" class="btn success">Clear</button>
+        <button id="clearEntriesConfirmCancelBtn" type="button" class="btn ghost">Batal</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="exportChoiceDialog" class="winner-decision-dialog" hidden>
+    <div class="winner-decision-backdrop"></div>
+    <section class="winner-decision-panel" role="dialog" aria-modal="true" aria-labelledby="exportChoiceTitle">
+      <p id="exportChoiceTitle" class="winner-decision-title">Format Ekspor</p>
+      <p id="exportChoiceMessage" class="winner-decision-message">Pilih tujuan ekspor riwayat pemenang.</p>
+      <div class="winner-decision-actions">
+        <button id="exportChoiceWhatsappBtn" type="button" class="btn success">
+          <span class="btn-icon-copy" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <path d="M9 3a2 2 0 0 0-2 2v2h2V5h10v10h-2v2h2a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H9z"></path>
+              <path d="M5 7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2H5zm0 2h10v10H5V9z"></path>
+            </svg>
+          </span>
+          <span>WhatsApp</span>
+        </button>
+        <button id="exportChoiceTxtBtn" type="button" class="btn ghost">.txt</button>
+        <button id="exportChoiceCancelBtn" type="button" class="btn ghost">Batal</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="statusToastStack" class="status-toast-stack" aria-live="polite" aria-atomic="false"></div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <script src="https://wheel-o-anything.web.app/js/firebase-config.js?v=20260211b"></script>
+  <script src="https://wheel-o-anything.web.app/js/shared.js?v=20260211b"></script>
+  <script src="https://wheel-o-anything.web.app/js/admin.js?v=20260211b"></script>
+</body>
+</html>
+
+
