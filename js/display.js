@@ -10,6 +10,12 @@
   var DEFAULT_TEXT_COLOR = "#000000";
   var WINNER_OUT_ANIMATION_MS = 620;
   var WINNER_REVEAL_DELAY_MS = 700;
+  var WINNER_ZOOM_REVEAL_DELAY_MS = 1800;
+  var WINNER_ZOOM_IN_MS = 760;
+  var WINNER_ZOOM_HOLD_MS = 1250;
+  var WINNER_ZOOM_OUT_MS = 520;
+  var WINNER_ZOOM_SLOWDOWN_SPEED_WINDOW = 16;
+  var WINNER_ZOOM_MAX_SCALE = 8;
   var WINNER_HIGHLIGHT_IN_MS = 360;
   var WINNER_HIGHLIGHT_PULSE_IN_HZ = 26;
   var WINNER_HIGHLIGHT_BASE_ALPHA = 0.72;
@@ -41,6 +47,9 @@
   var ROOM_META_NODE_KEY = "meta";
   var RETENTION_WARNING_AFTER_DAYS = 2;
   var RETENTION_HARD_DELETE_AFTER_DAYS = 3;
+  var DISPLAY_ANON_AUTH_MAX_ATTEMPTS = 5;
+  var DISPLAY_ANON_AUTH_RETRY_BASE_DELAY_MS = 900;
+  var DISPLAY_ANON_AUTH_RETRY_MAX_DELAY_MS = 8000;
 
   var canvas = document.getElementById("wheelCanvas");
   var context = canvas.getContext("2d", { alpha: true });
@@ -50,6 +59,9 @@
   var roomId = common.getRoomIdFromUrl();
   var roomAccessKey = common.getRoomAccessKeyFromUrl();
   var displaySessionId = common.randomId("display");
+  var displayClientId = typeof common.getOrCreateClientIdentity === "function"
+    ? common.getOrCreateClientIdentity()
+    : common.randomId("client");
   var displayClientLabel = getDisplayClientLabel();
   var authReady = false;
   var roomRef = null;
@@ -255,7 +267,7 @@
   var rotation = POINTER_ANGLE;
   var entries = [];
   var activeEntries = [];
-  var settings = { minSpinMs: 5000, autoRemove: true, audioTickEnabled: true };
+  var settings = { minSpinMs: 5000, autoRemove: true, audioTickEnabled: true, winnerZoomEnabled: false };
   var appearance = {
     mode: "custom",
     paletteKey: common.normalizePaletteKey(common.DEFAULT_PALETTE_KEY),
@@ -284,8 +296,11 @@
   var takeoverRequestInFlight = false;
   var winnerHideTimer = 0;
   var winnerRevealTimer = 0;
+  var authRetryTimer = 0;
+  var authAttemptCount = 0;
   var winnerHighlightInStartedAt = 0;
   var winnerHighlightLockedArc = null;
+  var winnerZoomState = null;
   var winnerParticles = [];
   var spinSaberAlpha = 0;
   var spinSaberLastAt = 0;
@@ -294,6 +309,7 @@
   var spinSaberPulseNextAt = 0;
   var spinSaberPulseLastAt = 0;
   var spinTickAudioContext = null;
+  var spinTickAudioStateListenerAttached = false;
   var winnerRevealNoiseBuffer = null;
   var spinTickLastSliceIndex = -1;
   var spinTickLastAt = 0;
@@ -339,6 +355,212 @@
     return Date.now();
   }
 
+  function easeInOutCubic(t) {
+    var progress = common.clamp(Number(t) || 0, 0, 1);
+    if (progress < 0.5) {
+      return 4 * progress * progress * progress;
+    }
+    return 1 - Math.pow(-2 * progress + 2, 3) / 2;
+  }
+
+  function clearWinnerZoomState() {
+    winnerZoomState = null;
+  }
+
+  function startWinnerZoom(winnerIndex, frameTimestamp, count, zoomInDurationMs) {
+    if (!settings || settings.winnerZoomEnabled !== true) {
+      clearWinnerZoomState();
+      return;
+    }
+    var safeCount = Math.max(0, Math.round(Number(count) || 0));
+    var safeIndex = Math.round(Number(winnerIndex));
+    if (!safeCount || !Number.isFinite(safeIndex) || safeIndex < 0 || safeIndex >= safeCount) {
+      clearWinnerZoomState();
+      return;
+    }
+
+    var now = Number.isFinite(frameTimestamp) ? frameTimestamp : getFrameTime();
+    var zoomInMs = Number(zoomInDurationMs);
+    if (!Number.isFinite(zoomInMs) || zoomInMs <= 0) {
+      zoomInMs = WINNER_ZOOM_IN_MS;
+    }
+    zoomInMs = common.clamp(zoomInMs, 240, 15000);
+
+    winnerZoomState = {
+      index: safeIndex,
+      startAt: now,
+      zoomInEndsAt: now + zoomInMs,
+      holdUntil: now + zoomInMs + WINNER_ZOOM_HOLD_MS,
+      outEndsAt: now + zoomInMs + WINNER_ZOOM_HOLD_MS + WINNER_ZOOM_OUT_MS
+    };
+  }
+
+  function finishWinnerZoom(winnerIndex, frameTimestamp, count) {
+    if (!settings || settings.winnerZoomEnabled !== true) {
+      clearWinnerZoomState();
+      return;
+    }
+
+    var safeCount = Math.max(0, Math.round(Number(count) || 0));
+    var safeIndex = Math.round(Number(winnerIndex));
+    var now = Number.isFinite(frameTimestamp) ? frameTimestamp : getFrameTime();
+    if (!safeCount || !Number.isFinite(safeIndex) || safeIndex < 0 || safeIndex >= safeCount) {
+      clearWinnerZoomState();
+      return;
+    }
+
+    if (!winnerZoomState) {
+      startWinnerZoom(safeIndex, now, safeCount, WINNER_ZOOM_IN_MS);
+      return;
+    }
+
+    winnerZoomState.index = safeIndex;
+    winnerZoomState.zoomInEndsAt = now;
+    winnerZoomState.holdUntil = now + WINNER_ZOOM_HOLD_MS;
+    winnerZoomState.outEndsAt = winnerZoomState.holdUntil + WINNER_ZOOM_OUT_MS;
+  }
+
+  function resolveWinnerZoomLevel(frameTimestamp, targetScale) {
+    if (!winnerZoomState || !settings || settings.winnerZoomEnabled !== true) {
+      clearWinnerZoomState();
+      return 1;
+    }
+
+    var now = Number.isFinite(frameTimestamp) ? frameTimestamp : getFrameTime();
+    var safeTargetScale = common.clamp(Number(targetScale) || 1, 1, WINNER_ZOOM_MAX_SCALE);
+    if (safeTargetScale <= 1.01) {
+      clearWinnerZoomState();
+      return 1;
+    }
+
+    if (now < winnerZoomState.zoomInEndsAt) {
+      var zoomInDuration = Math.max(1, winnerZoomState.zoomInEndsAt - winnerZoomState.startAt);
+      var zoomInProgress = common.clamp((now - winnerZoomState.startAt) / zoomInDuration, 0, 1);
+      return 1 + (safeTargetScale - 1) * easeInOutCubic(zoomInProgress);
+    }
+
+    if (now < winnerZoomState.holdUntil) {
+      return safeTargetScale;
+    }
+
+    var zoomOutDuration = Math.max(1, winnerZoomState.outEndsAt - winnerZoomState.holdUntil);
+    var outProgress = (now - winnerZoomState.holdUntil) / zoomOutDuration;
+    if (outProgress < 1) {
+      return 1 + (safeTargetScale - 1) * (1 - easeInOutCubic(outProgress));
+    }
+
+    clearWinnerZoomState();
+    return 1;
+  }
+
+  function resolveWinnerZoomGeometry(cx, cy, radius, list, index) {
+    var sliceAngle = common.TAU / list.length;
+    var labelStyles = resolveLabelLayout(list, radius, sliceAngle);
+    var labelStyle = labelStyles[index] || {};
+    var fontSize = Math.max(1, Number(labelStyle.fontSize) || 5);
+    var textWidth = Number(labelStyle.textWidth);
+    if (!Number.isFinite(textWidth) || textWidth <= 0) {
+      var metrics = measureLabelText(list[index], fontSize);
+      textWidth = metrics.width * common.clamp(Number(labelStyle.scaleX) || 1, 0.03, 1);
+    }
+
+    var labelCenterRadius = Number(labelStyle.centerRadius);
+    if (!Number.isFinite(labelCenterRadius) || labelCenterRadius <= 0) {
+      var labelRadius = Number(labelStyle.radius);
+      labelCenterRadius = Number.isFinite(labelRadius) && labelRadius > 0
+        ? labelRadius - textWidth / 2
+        : radius * 0.72;
+    }
+
+    var margin = Math.max(10, radius * 0.035);
+    var textInnerRadius = Math.max(0, labelCenterRadius - textWidth / 2);
+    var pointerOuterRadius = radius + 34;
+    var focusStart = Math.max(0, textInnerRadius - margin);
+    var focusEnd = pointerOuterRadius + margin;
+    var focusRadius = (focusStart + focusEnd) / 2;
+    var focusLength = Math.max(24, focusEnd - focusStart);
+    var desiredFontSize = common.clamp(Math.min(width, height) * 0.055, 34, 62);
+    var readabilityScale = desiredFontSize / fontSize;
+    var fitScale = (width * 0.78) / focusLength;
+    var targetScale = common.clamp(Math.min(readabilityScale, fitScale), 1, WINNER_ZOOM_MAX_SCALE);
+
+    return {
+      targetScale: targetScale,
+      targetX: cx + Math.cos(POINTER_ANGLE) * focusRadius,
+      targetY: cy + Math.sin(POINTER_ANGLE) * focusRadius,
+      viewX: cx,
+      viewY: cy
+    };
+  }
+
+  function applyWinnerZoomTransform(cx, cy, radius, list, frameTimestamp) {
+    if (!winnerZoomState || !Array.isArray(list) || !list.length) {
+      return false;
+    }
+
+    var index = Math.round(Number(winnerZoomState.index));
+    if (!Number.isFinite(index) || index < 0 || index >= list.length) {
+      clearWinnerZoomState();
+      return false;
+    }
+
+    var geometry = resolveWinnerZoomGeometry(cx, cy, radius, list, index);
+    var scale = resolveWinnerZoomLevel(frameTimestamp, geometry.targetScale);
+    if (scale <= 1.001) {
+      return false;
+    }
+
+    var zoomProgress = common.clamp(
+      (scale - 1) / Math.max(geometry.targetScale - 1, 0.0001),
+      0,
+      1
+    );
+    var translatedX = geometry.targetX + (geometry.viewX - geometry.targetX) * zoomProgress;
+    var translatedY = geometry.targetY + (geometry.viewY - geometry.targetY) * zoomProgress;
+    context.translate(translatedX, translatedY);
+    context.scale(scale, scale);
+    context.translate(-geometry.targetX, -geometry.targetY);
+    return true;
+  }
+
+  function maybeStartWinnerZoom(frameTimestamp) {
+    if (
+      winnerZoomState ||
+      !settings ||
+      settings.winnerZoomEnabled !== true ||
+      !spinning ||
+      !spinState ||
+      spinState.phase !== "main" ||
+      !activeEntries.length
+    ) {
+      return;
+    }
+
+    var speed = Math.abs(Number(spinState.omega) || 0);
+    var threshold = Math.max(Number(spinState.omegaThreshold) || 0.03, 0.0001);
+    if (speed > threshold * WINNER_ZOOM_SLOWDOWN_SPEED_WINDOW) {
+      return;
+    }
+
+    var drag = Math.max(Number(spinState.drag) || 0, 0);
+    var elapsedMs = Math.max(0, frameTimestamp - spinState.startAt);
+    var remainingMinSeconds = Math.max(0, (spinState.minSpinMs - elapsedMs) / 1000);
+    var remainingThresholdSeconds = 0;
+    if (drag > 1e-6 && speed > threshold) {
+      remainingThresholdSeconds = Math.log(speed / threshold) / drag;
+    }
+    var remainingSeconds = Math.max(remainingMinSeconds, remainingThresholdSeconds);
+    var projectedDelta = 0;
+    if (remainingSeconds > 0) {
+      projectedDelta = drag > 1e-6
+        ? spinState.omega * (1 - Math.exp(-drag * remainingSeconds)) / drag
+        : spinState.omega * remainingSeconds;
+    }
+    var projectedRotation = common.normalizeAngle(rotation + projectedDelta);
+    var winnerIndex = calculateWinnerIndex(projectedRotation, activeEntries.length);
+    startWinnerZoom(winnerIndex, frameTimestamp, activeEntries.length, Math.max(240, remainingSeconds * 1000));
+  }
+
   function resetSpinTickState() {
     spinTickLastSliceIndex = -1;
     spinTickLastAt = 0;
@@ -357,6 +579,20 @@
     } catch (error) {
       spinTickAudioContext = null;
     }
+    if (
+      spinTickAudioContext &&
+      !spinTickAudioStateListenerAttached
+    ) {
+      var onAudioStateChange = function () {
+        publishPresence();
+      };
+      if (typeof spinTickAudioContext.addEventListener === "function") {
+        spinTickAudioContext.addEventListener("statechange", onAudioStateChange);
+      } else {
+        spinTickAudioContext.onstatechange = onAudioStateChange;
+      }
+      spinTickAudioStateListenerAttached = true;
+    }
     return spinTickAudioContext;
   }
 
@@ -366,10 +602,47 @@
       return;
     }
     if (audioContext.state === "suspended") {
-      audioContext.resume().catch(function () {
-        // no-op
+      audioContext.resume().then(function () {
+        publishPresence();
+      }).catch(function () {
+        publishPresence();
       });
+      return;
     }
+    publishPresence();
+  }
+
+  function getDisplayAudioRuntimeStatus() {
+    var desiredEnabled = settings.audioTickEnabled !== false;
+    var audioContext = spinTickAudioContext;
+    if (!audioContext && desiredEnabled) {
+      audioContext = ensureSpinTickAudioContext();
+    }
+    var supportsWebAudio = Boolean(window.AudioContext || window.webkitAudioContext);
+    var contextState = "";
+    if (audioContext && typeof audioContext.state === "string") {
+      contextState = String(audioContext.state || "").trim().toLowerCase();
+    }
+    var canOutput = Boolean(desiredEnabled && contextState === "running");
+    var outputState = "muted";
+    if (!desiredEnabled) {
+      outputState = "muted";
+    } else if (!supportsWebAudio) {
+      outputState = "unsupported";
+    } else if (!audioContext || !contextState || contextState === "suspended" || contextState === "interrupted") {
+      outputState = "blocked";
+    } else if (contextState === "running") {
+      outputState = "audible";
+    } else {
+      outputState = "muted";
+    }
+    return {
+      desiredEnabled: desiredEnabled,
+      contextState: contextState || "unavailable",
+      outputState: outputState,
+      canOutput: canOutput,
+      updatedAt: Date.now()
+    };
   }
 
   function playSpinTickSound(omegaMagnitude) {
@@ -542,13 +815,18 @@
   function sanitizeSettings(value) {
     var raw = value && typeof value === "object" ? value : {};
     var audioTickEnabled = true;
+    var winnerZoomEnabled = false;
     if (typeof raw.audioTickEnabled === "boolean") {
       audioTickEnabled = raw.audioTickEnabled;
+    }
+    if (typeof raw.winnerZoomEnabled === "boolean") {
+      winnerZoomEnabled = raw.winnerZoomEnabled;
     }
     return {
       minSpinMs: Math.round(common.clamp(Number(raw.minSpinMs) || 5000, 1000, 120000)),
       autoRemove: Boolean(raw.autoRemove),
-      audioTickEnabled: audioTickEnabled
+      audioTickEnabled: audioTickEnabled,
+      winnerZoomEnabled: winnerZoomEnabled
     };
   }
 
@@ -725,6 +1003,13 @@
     }
   }
 
+  function clearAuthRetryTimer() {
+    if (authRetryTimer) {
+      clearTimeout(authRetryTimer);
+      authRetryTimer = 0;
+    }
+  }
+
   function getRendererStateLabel() {
     if (spinning) {
       return "spinning";
@@ -806,6 +1091,7 @@
     var currentRotation = common.normalizeAngle(rotation);
     var payload = {
       sessionId: displaySessionId,
+      clientId: displayClientId,
       roomId: roomId,
       claimedAt: now,
       lastSeen: now,
@@ -850,6 +1136,7 @@
     winnerRecord = null;
     winnerHighlightInStartedAt = 0;
     winnerHighlightLockedArc = null;
+    clearWinnerZoomState();
     spinSaberAlpha = 0;
     spinSaberLastAt = 0;
     spinSaberPulseValue = 0.84;
@@ -1095,14 +1382,17 @@
       return;
     }
     var now = Date.now();
+    var audioRuntime = getDisplayAudioRuntimeStatus();
     roomRef.child("displayPresence").set({
       roomId: roomId,
       sessionId: displaySessionId,
+      clientId: displayClientId,
       clientLabel: displayClientLabel,
       entriesCount: entries.length,
       appliedStateId: appliedAdminStateId,
       appliedEntriesSignature: appliedEntriesSignature,
       rendererState: getRendererStateLabel(),
+      audio: audioRuntime,
       rotation: common.normalizeAngle(rotation),
       lastSeen: now
     });
@@ -1200,6 +1490,9 @@
         var mappedIndex = entries.indexOf(winnerRecord.name);
         if (mappedIndex >= 0) {
           winnerRecord.index = mappedIndex;
+          if (winnerZoomState) {
+            winnerZoomState.index = mappedIndex;
+          }
           var mappedSliceAngle = common.TAU / entries.length;
           var mappedMid = rotation + mappedIndex * mappedSliceAngle;
           winnerHighlightLockedArc = {
@@ -1208,6 +1501,7 @@
           };
         } else {
           winnerRecord.index = -1;
+          clearWinnerZoomState();
         }
       }
     } else {
@@ -1278,6 +1572,7 @@
       endAngle: highlightMid + highlightSliceAngle / 2
     };
     winnerHighlightInStartedAt = Number.isFinite(frameTimestamp) ? frameTimestamp : getFrameTime();
+    finishWinnerZoom(winnerIndex, frameTimestamp, count);
 
     setStateText("Roda berhenti di: " + winnerName);
     clearWinnerRevealTimer();
@@ -1304,7 +1599,7 @@
         entriesCount: count
       });
       publishPresence();
-    }, WINNER_REVEAL_DELAY_MS);
+    }, settings.winnerZoomEnabled === true ? WINNER_ZOOM_REVEAL_DELAY_MS : WINNER_REVEAL_DELAY_MS);
   }
 
   function buildRandomSpinPlan(minSpinMs) {
@@ -1450,6 +1745,7 @@
     winnerRecord = null;
     winnerHighlightInStartedAt = 0;
     winnerHighlightLockedArc = null;
+    clearWinnerZoomState();
     clearWinnerRevealTimer();
     showWinner("");
 
@@ -1510,6 +1806,7 @@
 
     winnerHighlightInStartedAt = 0;
     winnerHighlightLockedArc = null;
+    clearWinnerZoomState();
     awaitingContinue = false;
     winnerRecord = null;
     hideWinner(true);
@@ -1878,8 +2175,45 @@
         width: width,
         height: metrics.height,
         radius: labelRadius,
+        centerRadius: labelRadius,
+        scaleX: 1,
         halfTangentialRoom: halfTangentialRoom,
         fontSize: fontSize
+      };
+    }
+
+    function evaluateCompressedFit(text, fontSize) {
+      var metrics = measureLabelText(text, fontSize);
+      var maxRenderedWidth = Math.max(1, radialSpan * 0.98);
+      var scaleX = metrics.width > 0
+        ? common.clamp(maxRenderedWidth / metrics.width, 0.03, 1)
+        : 1;
+      var renderedWidth = metrics.width * scaleX;
+      var centerRadius = outerLimit - renderedWidth / 2;
+      var innerEdgeRadius = outerLimit - renderedWidth;
+      var halfTangentialRoom = innerEdgeRadius * tanHalfSlice - edgePad;
+      var halfHeight = metrics.height / 2;
+
+      return {
+        fits: innerEdgeRadius > innerLimit && halfTangentialRoom > 0 && halfHeight <= halfTangentialRoom,
+        width: renderedWidth,
+        height: metrics.height,
+        radius: outerLimit,
+        centerRadius: centerRadius,
+        scaleX: scaleX,
+        halfTangentialRoom: halfTangentialRoom,
+        fontSize: fontSize
+      };
+    }
+
+    function toLabelStyle(candidate) {
+      var renderedWidth = Math.max(0, Number(candidate.width) || 0);
+      return {
+        fontSize: Math.round(candidate.fontSize * 10) / 10,
+        scaleX: common.clamp(Number(candidate.scaleX) || 1, 0.03, 1),
+        radius: outerLimit,
+        centerRadius: outerLimit - renderedWidth / 2,
+        textWidth: renderedWidth
       };
     }
 
@@ -1901,18 +2235,14 @@
       }
 
       if (best) {
-        styles[i] = {
-          fontSize: Math.round(best.fontSize * 10) / 10,
-          scaleX: 1,
-          radius: best.radius
-        };
+        styles[i] = toLabelStyle(best);
         continue;
       }
 
       var fallback = null;
       var fallbackFont = minFontSize;
-      for (var shrink = 0; shrink < 6; shrink += 1) {
-        var fallbackCandidate = evaluateFit(text, fallbackFont);
+      for (var shrink = 0; shrink < 8; shrink += 1) {
+        var fallbackCandidate = evaluateCompressedFit(text, fallbackFont);
         if (fallbackCandidate && fallbackCandidate.fits) {
           fallback = fallbackCandidate;
           break;
@@ -1921,19 +2251,12 @@
       }
 
       if (!fallback) {
-        styles[i] = {
-          fontSize: 3.5,
-          scaleX: 0.35,
-          radius: innerLimit + radialSpan * 0.5
-        };
+        fallback = evaluateCompressedFit(text, Math.max(1.5, fallbackFont));
+        styles[i] = toLabelStyle(fallback);
         continue;
       }
 
-      styles[i] = {
-        fontSize: Math.round(fallback.fontSize * 10) / 10,
-        scaleX: 1,
-        radius: fallback.radius
-      };
+      styles[i] = toLabelStyle(fallback);
     }
 
     labelLayoutCache.listRef = list;
@@ -2469,7 +2792,7 @@
       context.clip();
       context.translate(cx + Math.cos(mid) * labelRadius, cy + Math.sin(mid) * labelRadius);
       context.rotate(mid);
-      context.textAlign = "center";
+      context.textAlign = "right";
       context.textBaseline = "middle";
       context.font = "700 " + labelStyle.fontSize + "px " + WHEEL_FONT_FAMILY;
       context.fillStyle = appearance.textColor;
@@ -2504,10 +2827,13 @@
     var radius = Math.min(width, height) * 0.35;
     var list = spinning ? activeEntries : entries;
 
+    context.save();
+    applyWinnerZoomTransform(cx, cy, radius, list, frameTimestamp);
     drawWheel(cx, cy, radius, list, frameTimestamp);
     drawPointer(cx, cy, radius);
     drawHub(cx, cy, radius);
     drawWinnerParticles(frameTimestamp, cx, cy);
+    context.restore();
   }
 
   function tick(timestamp) {
@@ -2608,6 +2934,7 @@
         }
 
         var elapsed = timestamp - spinState.startAt;
+        maybeStartWinnerZoom(timestamp);
         if (elapsed >= spinState.minSpinMs && Math.abs(spinState.omega) < spinState.omegaThreshold) {
           finalizeSpin(timestamp);
         }
@@ -2829,25 +3156,139 @@
     setStateText("Terhubung ke Event ID: " + roomId + ". Menentukan renderer aktif...");
     claimActiveRenderer(false).then(function () {
       monitorActiveRenderer();
-    }).catch(function () {
+    }).catch(function (error) {
+      if (common && typeof common.reportClientIndicator === "function") {
+        common.reportClientIndicator("DisplayRendererClaimFailed", "Gagal klaim renderer aktif.", {
+          key: "display_renderer_claim_failed",
+          severity: "warning",
+          cooldownMs: 30000,
+          tags: ["renderer", "realtime_sync"],
+          context: {
+            roomId: roomId || "-",
+            code: String((error && (error.code || error.message)) || "-").slice(0, 240)
+          },
+          roomId: roomId || ""
+        });
+      }
       monitorActiveRenderer();
     });
     monitorActiveRenderer();
     return true;
   }
 
-  function bootstrapSecureRealtime() {
+  function getDisplayAuthErrorCode(error) {
+    return String((error && (error.code || error.message)) || "").trim();
+  }
+
+  function isTransientDisplayAuthError(error) {
+    var codeText = getDisplayAuthErrorCode(error).toLowerCase();
+    return (
+      codeText.indexOf("firebase_auth_backoff_active") >= 0 ||
+      codeText.indexOf("auth/network-request-failed") >= 0 ||
+      codeText.indexOf("network request failed") >= 0 ||
+      codeText.indexOf("auth/internal-error") >= 0 ||
+      codeText.indexOf("timeout") >= 0 ||
+      codeText.indexOf("timed out") >= 0 ||
+      codeText.indexOf("service unavailable") >= 0 ||
+      codeText.indexOf("unavailable") >= 0 ||
+      codeText.indexOf("auth/too-many-requests") >= 0 ||
+      codeText.indexOf("too many requests") >= 0 ||
+      codeText.indexOf("request failed") >= 0
+    );
+  }
+
+  function getDisplayAuthRetryDelayMs(attemptIndex) {
+    var step = Math.max(0, Math.round(Number(attemptIndex) || 0));
+    var baseDelay = DISPLAY_ANON_AUTH_RETRY_BASE_DELAY_MS * Math.pow(2, step);
+    var boundedDelay = Math.min(DISPLAY_ANON_AUTH_RETRY_MAX_DELAY_MS, Math.round(baseDelay));
+    var jitter = Math.floor(common.secureUnitRandom() * 280);
+    return Math.min(DISPLAY_ANON_AUTH_RETRY_MAX_DELAY_MS, boundedDelay + jitter);
+  }
+
+  function finalizeDisplayBootstrapAuthFailure(error, isTransient) {
+    authReady = true;
+    var connectedWithFallback = connectRoom();
+    if (connectedWithFallback) {
+      setStateText("Display terhubung. Mode fallback aktif saat autentikasi anonymous belum tersedia.");
+      if (!isTransient && common && typeof common.reportClientIndicator === "function") {
+        common.reportClientIndicator(
+          "DisplayAnonymousAuthBypassed",
+          "Autentikasi anonymous display dilewati, mode fallback aktif.",
+          {
+            key: "display_anonymous_auth_bypassed",
+            severity: "info",
+            cooldownMs: 10 * 60 * 1000,
+            tags: ["auth", "realtime_sync", "fallback_mode"],
+            context: {
+              roomId: roomId || "-",
+              code: getDisplayAuthErrorCode(error).slice(0, 240) || "-",
+              attempts: authAttemptCount,
+              transient: Boolean(isTransient)
+            },
+            roomId: roomId || ""
+          }
+        );
+      }
+      return;
+    }
+
+    if (common && typeof common.reportClientIndicator === "function") {
+      common.reportClientIndicator("DisplayAnonymousAuthFailed", "Autentikasi anonymous display gagal.", {
+        key: "display_anonymous_auth_failed",
+        severity: "warning",
+        cooldownMs: 60000,
+        tags: ["auth", "realtime_sync"],
+        context: {
+          roomId: roomId || "-",
+          code: getDisplayAuthErrorCode(error).slice(0, 240) || "-",
+          attempts: authAttemptCount,
+          transient: Boolean(isTransient)
+        },
+        roomId: roomId || ""
+      });
+    }
+    setStateText("Koneksi aman bermasalah dan fallback belum tersambung. Periksa koneksi lalu muat ulang.");
+  }
+
+  function attemptDisplayAnonymousAuth(attemptIndex) {
+    clearAuthRetryTimer();
+    authAttemptCount = Math.max(1, Math.round(Number(attemptIndex) || 0) + 1);
     setStateText("Menyiapkan koneksi aman...");
-    common.ensureAnonymousAuth({ optional: true }).then(function (user) {
+
+    common.ensureAnonymousAuth({
+      optional: false,
+      maxAttempts: 1,
+      resetBackoff: attemptIndex === 0
+    }).then(function (user) {
       authReady = true;
       if (user) {
         setStateText("Koneksi aman aktif. Menyambungkan display...");
       }
       connectRoom();
-    }).catch(function () {
-      authReady = true;
-      connectRoom();
+    }).catch(function (error) {
+      var transientFailure = isTransientDisplayAuthError(error);
+      var nextAttemptIndex = Math.round(Number(attemptIndex) || 0) + 1;
+      if (transientFailure && nextAttemptIndex < DISPLAY_ANON_AUTH_MAX_ATTEMPTS) {
+        var delayMs = getDisplayAuthRetryDelayMs(nextAttemptIndex - 1);
+        var retryLabel = nextAttemptIndex + 1;
+        setStateText(
+          "Koneksi aman belum stabil. Mencoba ulang (" +
+            retryLabel +
+            "/" +
+            DISPLAY_ANON_AUTH_MAX_ATTEMPTS +
+            ")..."
+        );
+        authRetryTimer = setTimeout(function () {
+          attemptDisplayAnonymousAuth(nextAttemptIndex);
+        }, delayMs);
+        return;
+      }
+      finalizeDisplayBootstrapAuthFailure(error, transientFailure);
     });
+  }
+
+  function bootstrapSecureRealtime() {
+    attemptDisplayAnonymousAuth(0);
   }
 
   function init() {
@@ -2869,7 +3310,20 @@
             return;
           }
           setStateText("Pengalihan renderer belum berhasil. Coba lagi.");
-        }).catch(function () {
+        }).catch(function (error) {
+          if (common && typeof common.reportClientIndicator === "function") {
+            common.reportClientIndicator("DisplayTakeoverFailed", "Pengalihan renderer gagal.", {
+              key: "display_takeover_failed",
+              severity: "warning",
+              cooldownMs: 30000,
+              tags: ["renderer", "takeover"],
+              context: {
+                roomId: roomId || "-",
+                code: String((error && (error.code || error.message)) || "-").slice(0, 240)
+              },
+              roomId: roomId || ""
+            });
+          }
           setStateText("Pengalihan renderer gagal. Periksa koneksi lalu coba lagi.");
         }).finally(function () {
           takeoverRequestInFlight = false;
@@ -2888,6 +3342,7 @@
       clearRoomSubscriptions();
       clearPresenceTimer();
       clearRendererMonitorTimer();
+      clearAuthRetryTimer();
       clearWinnerHideTimer();
       clearWinnerRevealTimer();
       if (roomRef) {

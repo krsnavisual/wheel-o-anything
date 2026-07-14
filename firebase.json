@@ -13,6 +13,42 @@
     ],
     "rewrites": [
       {
+        "source": "/",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/display",
+        "destination": "/display.html"
+      },
+      {
+        "source": "/display/",
+        "destination": "/display.html"
+      },
+      {
+        "source": "/super-admin",
+        "destination": "/super-admin.html"
+      },
+      {
+        "source": "/super-admin/",
+        "destination": "/super-admin.html"
+      },
+      {
+        "source": "/super-admin/login",
+        "destination": "/super-admin.html"
+      },
+      {
+        "source": "/super-admin/login/",
+        "destination": "/super-admin.html"
+      },
+      {
+        "source": "/super-admin/dashboard",
+        "destination": "/super-admin-dashboard.html"
+      },
+      {
+        "source": "/super-admin/dashboard/",
+        "destination": "/super-admin-dashboard.html"
+      },
+      {
         "source": "/wheel-o-anything",
         "destination": "/index.html"
       },
@@ -27,6 +63,30 @@
       {
         "source": "/wheel-o-anything/display/",
         "destination": "/display.html"
+      },
+      {
+        "source": "/wheel-o-anything/super-admin",
+        "destination": "/super-admin.html"
+      },
+      {
+        "source": "/wheel-o-anything/super-admin/",
+        "destination": "/super-admin.html"
+      },
+      {
+        "source": "/wheel-o-anything/super-admin/login",
+        "destination": "/super-admin.html"
+      },
+      {
+        "source": "/wheel-o-anything/super-admin/login/",
+        "destination": "/super-admin.html"
+      },
+      {
+        "source": "/wheel-o-anything/super-admin/dashboard",
+        "destination": "/super-admin-dashboard.html"
+      },
+      {
+        "source": "/wheel-o-anything/super-admin/dashboard/",
+        "destination": "/super-admin-dashboard.html"
       }
     ]
   }

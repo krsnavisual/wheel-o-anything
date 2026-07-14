@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Super Admin Login | Wheel-O-Anything</title>
+  <link id="appFavicon" rel="icon" type="image/png" href="">
+  <style>
+    :root {
+      color-scheme: light;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: #dbe9ff;
+      font-family: "Sora", "Segoe UI", system-ui, sans-serif;
+      background:
+        radial-gradient(circle at 14% 12%, rgba(0, 185, 167, 0.2), transparent 40%),
+        radial-gradient(circle at 84% 84%, rgba(0, 102, 255, 0.25), transparent 44%),
+        linear-gradient(145deg, #04152b, #0a2f4e 52%, #123d64);
+    }
+
+    .login-stage {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
+    .login-card {
+      width: min(420px, 100%);
+      border-radius: 24px;
+      padding: 34px 30px 30px;
+      background:
+        linear-gradient(140deg, rgba(6, 26, 52, 0.95), rgba(8, 34, 63, 0.94)),
+        linear-gradient(220deg, rgba(0, 185, 167, 0.08), transparent 55%);
+      border: 1px solid rgba(124, 184, 255, 0.35);
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.38);
+      display: grid;
+      gap: 14px;
+      text-align: center;
+    }
+
+    .login-logo {
+      width: 58px;
+      height: 58px;
+      border-radius: 999px;
+      margin: 0 auto;
+      background: conic-gradient(
+        #52c7ff 0deg 80deg,
+        #214d7d 80deg 140deg,
+        #7ce4d8 140deg 235deg,
+        #2f628f 235deg 300deg,
+        #95bfff 300deg 360deg
+      );
+      border: 2px solid rgba(176, 215, 255, 0.38);
+      box-shadow: inset 0 0 0 4px rgba(8, 22, 41, 0.9);
+      position: relative;
+    }
+
+    .login-logo::before {
+      content: "";
+      position: absolute;
+      inset: 9px;
+      border-radius: 50%;
+      border: 2px solid rgba(232, 243, 255, 0.32);
+    }
+
+    .login-logo::after {
+      content: "";
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #e8f3ff;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    .login-brand {
+      margin: 0;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      font-size: 0.84rem;
+      color: rgba(186, 216, 255, 0.9);
+    }
+
+    .login-title {
+      margin: 2px 0 0;
+      font-size: 1.85rem;
+      font-weight: 800;
+      color: #edf5ff;
+      line-height: 1.1;
+    }
+
+    .login-subtitle {
+      margin: -4px 0 0;
+      color: rgba(173, 206, 248, 0.86);
+      font-size: 0.9rem;
+      letter-spacing: 0.04em;
+    }
+
+    .identity-field {
+      width: min(260px, 100%);
+      margin: 2px auto 0;
+      height: 46px;
+      border-radius: 10px;
+      border: 1px solid rgba(113, 175, 248, 0.36);
+      background: rgba(5, 19, 35, 0.92);
+      color: #deecff;
+      text-align: center;
+      font: inherit;
+      font-size: 0.9rem;
+      padding: 0 10px;
+    }
+
+    .pin-caption {
+      margin: 4px 0 0;
+      color: #aad2ff;
+      font-size: 0.96rem;
+      letter-spacing: 0.05em;
+    }
+
+    .login-pin-wrap {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 2px;
+    }
+
+    .pin-digit {
+      width: 52px;
+      height: 54px;
+      border-radius: 10px;
+      border: 1px solid rgba(122, 186, 255, 0.35);
+      background: rgba(5, 19, 35, 0.94);
+      color: #ecf5ff;
+      text-align: center;
+      font-size: 1.3rem;
+      font-weight: 800;
+      font-family: "JetBrains Mono", "Cascadia Code", monospace;
+      outline: none;
+    }
+
+    .pin-digit:focus {
+      border-color: #58b6ff;
+      box-shadow: 0 0 0 2px rgba(88, 182, 255, 0.2);
+    }
+
+    .login-status {
+      margin: 4px 0 0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      border: 1px solid rgba(122, 186, 255, 0.35);
+      background: rgba(5, 19, 35, 0.78);
+      font-size: 0.9rem;
+      color: #dbe9ff;
+    }
+
+    .login-note {
+      margin: 0;
+      color: rgba(167, 202, 248, 0.78);
+      font-size: 0.8rem;
+      letter-spacing: 0.03em;
+    }
+
+    .login-status.warn {
+      color: #e8f3ff;
+      border-color: rgba(99, 175, 255, 0.38);
+      background: rgba(5, 19, 35, 0.78);
+    }
+
+    .login-status.ok {
+      color: #d8ffec;
+      border-color: rgba(100, 228, 166, 0.45);
+      background: rgba(8, 45, 34, 0.8);
+    }
+
+    .login-status.error {
+      color: #ffdcdc;
+      border-color: rgba(255, 137, 137, 0.45);
+      background: rgba(58, 15, 21, 0.82);
+    }
+
+    @media (max-width: 760px) {
+      .login-stage {
+        padding: 14px;
+      }
+
+      .login-card {
+        padding: 26px 18px 22px;
+      }
+
+      .pin-digit {
+        width: 48px;
+        height: 52px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="login-stage">
+    <section class="login-card" aria-label="Login Super Admin">
+      <div class="login-logo" aria-hidden="true"></div>
+      <p class="login-brand">WHEEL-O-ANYTHING</p>
+      <h1 class="login-title">Super Admin Access</h1>
+      <p class="login-subtitle">Error Monitor Console</p>
+      <input id="authIdentityInput" class="identity-field" type="text" readonly placeholder="Memeriksa akun Google...">
+      <p class="pin-caption">Masukkan PIN 4 digit</p>
+      <div id="pinField" class="login-pin-wrap" hidden>
+        <input id="pinDigit1" class="pin-digit" data-index="0" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="one-time-code" aria-label="PIN digit 1">
+        <input id="pinDigit2" class="pin-digit" data-index="1" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" aria-label="PIN digit 2">
+        <input id="pinDigit3" class="pin-digit" data-index="2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" aria-label="PIN digit 3">
+        <input id="pinDigit4" class="pin-digit" data-index="3" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" aria-label="PIN digit 4">
+      </div>
+      <p id="loginStatus" class="login-status warn">Memeriksa akun Google...</p>
+      <p class="login-note">Masuk dengan Google account super admin dan PIN internal.</p>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script>
+    (function () {
+      var isFileProtocol = window.location.protocol === "file:";
+      var assetPrefix = isFileProtocol ? "./" : "/";
+      var faviconElement = document.getElementById("appFavicon");
+      if (faviconElement) {
+        faviconElement.href = assetPrefix + "assets/favicon-32x32.png";
+      }
+
+      function loadScript(source, onComplete) {
+        var scriptElement = document.createElement("script");
+        scriptElement.src = source;
+        scriptElement.defer = true;
+        scriptElement.onload = function () {
+          if (typeof onComplete === "function") {
+            onComplete();
+          }
+        };
+        scriptElement.onerror = function () {
+          console.error("Failed to load script:", source);
+        };
+        document.body.appendChild(scriptElement);
+      }
+
+      loadScript(assetPrefix + "js/firebase-config.js?v=20260224u", function () {
+        loadScript(assetPrefix + "js/super-admin-login.js?v=20260225b");
+      });
+    })();
+  </script>
+</body>
+</html>

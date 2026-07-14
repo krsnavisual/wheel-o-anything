@@ -1,0 +1,1053 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Super Admin Dashboard | Wheel-O-Anything</title>
+  <link id="appFavicon" rel="icon" type="image/png" href="">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #060410;
+      --surface: rgba(24, 15, 46, 0.56);
+      --surface-2: rgba(29, 19, 54, 0.7);
+      --ink: #ecf3ff;
+      --muted: #b4b6d5;
+      --line: rgba(171, 126, 255, 0.28);
+      --line-soft: rgba(97, 220, 212, 0.2);
+      --accent: #8b5cf6;
+      --accent-2: #14c7b8;
+      --warn: #ffc867;
+      --danger: #ff7f93;
+      --ok: #34d6a6;
+      --shadow:
+        0 22px 54px rgba(0, 0, 0, 0.45),
+        0 10px 22px rgba(0, 0, 0, 0.22);
+      --radius: 18px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(68% 70% at 10% 0%, rgba(177, 98, 255, 0.28) 0%, rgba(177, 98, 255, 0) 72%),
+        radial-gradient(58% 54% at 96% 6%, rgba(73, 240, 223, 0.25) 0%, rgba(73, 240, 223, 0) 76%),
+        repeating-linear-gradient(132deg, rgba(190, 141, 255, 0.048) 0 1px, transparent 1px 20px),
+        linear-gradient(148deg, #07161b, #0f0820 50%, #05040c 100%),
+        var(--bg);
+      color: var(--ink);
+      font-family: "Roboto", "Segoe UI", "Trebuchet MS", sans-serif;
+    }
+
+    .shell {
+      width: min(1400px, calc(100% - 28px));
+      margin: 20px auto 30px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .panel {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(18px) saturate(170%);
+      -webkit-backdrop-filter: blur(18px) saturate(170%);
+      overflow: hidden;
+    }
+
+    .panel::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.16),
+          rgba(255, 255, 255, 0.04) 34%,
+          rgba(255, 255, 255, 0) 62%
+        );
+      pointer-events: none;
+    }
+
+    .panel > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    .row {
+      display: grid;
+      gap: 12px;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      padding: 18px 20px;
+      gap: 10px;
+      background:
+        linear-gradient(160deg, rgba(44, 24, 75, 0.62), rgba(16, 35, 48, 0.56) 54%, rgba(9, 20, 30, 0.72));
+      color: #f8fbff;
+      border-radius: var(--radius);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 1.2rem;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+
+    .header p {
+      margin: 3px 0 0;
+      color: #c7c3e4;
+      font-size: 0.9rem;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: min(100%, 340px);
+    }
+
+    .header-logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      border: 1px solid rgba(169, 135, 255, 0.45);
+      background: rgba(10, 20, 36, 0.68);
+      object-fit: cover;
+      box-shadow:
+        0 10px 18px rgba(90, 58, 167, 0.3),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+
+    .header-copy {
+      min-width: 0;
+    }
+
+    .header-right {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .dashboard-identity {
+      margin: 0;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--line-soft);
+      background: rgba(12, 20, 42, 0.58);
+      color: #e5eefb;
+      font-size: 0.78rem;
+      max-width: 320px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tab-switch {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      padding: 2px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(10, 20, 36, 0.62);
+      width: fit-content;
+    }
+
+    .tab-button {
+      border: 1px solid transparent;
+      border-radius: 10px;
+      height: 36px;
+      padding: 0 14px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.82rem;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+
+    .tab-button:hover {
+      color: var(--ink);
+      border-color: rgba(169, 135, 255, 0.32);
+    }
+
+    .tab-button.is-active {
+      background: linear-gradient(138deg, var(--accent), #a987ff);
+      color: #f8fbff;
+      border-color: rgba(169, 135, 255, 0.62);
+      box-shadow: 0 10px 18px rgba(90, 58, 167, 0.34);
+    }
+
+    .dashboard-tab-panel {
+      display: grid;
+      gap: 14px;
+    }
+
+    .dashboard-tab-panel[hidden] {
+      display: none !important;
+    }
+
+    .button {
+      border: 1px solid transparent;
+      border-radius: 10px;
+      height: 38px;
+      padding: 0 14px;
+      background: linear-gradient(138deg, var(--accent), #a987ff);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: transform 120ms ease, filter 120ms ease, box-shadow 120ms ease;
+      box-shadow: 0 10px 18px rgba(90, 58, 167, 0.34);
+    }
+
+    .button:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.04);
+    }
+
+    .button:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+      transform: none;
+    }
+
+    .button.ghost {
+      background: rgba(17, 28, 54, 0.58);
+      color: var(--ink);
+      border-color: var(--line-soft);
+      box-shadow: none;
+    }
+
+    .button.warn {
+      background: rgba(255, 200, 103, 0.16);
+      color: #ffe5bc;
+      border-color: rgba(255, 200, 103, 0.36);
+      box-shadow: none;
+    }
+
+    .button.danger {
+      background: rgba(255, 127, 147, 0.18);
+      color: #ffd6dd;
+      border-color: rgba(255, 127, 147, 0.36);
+      box-shadow: none;
+    }
+
+    .field {
+      display: grid;
+      gap: 6px;
+    }
+
+    .field label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+      font-weight: 700;
+    }
+
+    .field input,
+    .field select,
+    .field textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font: inherit;
+      color: var(--ink);
+      background: rgba(9, 19, 34, 0.68);
+      padding: 9px 10px;
+    }
+
+    .field textarea {
+      min-height: 76px;
+      resize: vertical;
+    }
+
+    .top-status-wrap {
+      padding: 0 2px;
+    }
+
+    #statusBanner {
+      margin: 0;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      padding: 10px 12px;
+      background: rgba(14, 24, 44, 0.64);
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    #statusBanner.ok {
+      border-color: rgba(52, 214, 166, 0.42);
+      color: #d8ffef;
+      background: rgba(52, 214, 166, 0.14);
+    }
+
+    #statusBanner.warn {
+      border-color: rgba(255, 200, 103, 0.42);
+      color: #ffe7bf;
+      background: rgba(255, 200, 103, 0.14);
+    }
+
+    #statusBanner.error {
+      border-color: rgba(255, 127, 147, 0.44);
+      color: #ffd8df;
+      background: rgba(255, 127, 147, 0.16);
+    }
+
+    .filter-grid {
+      display: grid;
+      gap: 10px;
+      padding: 14px 16px;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      align-items: end;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      padding: 14px;
+    }
+
+    .kpi {
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background:
+        linear-gradient(150deg, rgba(48, 26, 82, 0.5), rgba(14, 31, 44, 0.5));
+      padding: 12px;
+      display: grid;
+      gap: 8px;
+      min-height: 110px;
+    }
+
+    .kpi .label {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+      font-weight: 700;
+    }
+
+    .kpi .value {
+      font-size: 1.6rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
+    .kpi .meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .chart-wrap {
+      padding: 14px 14px 16px;
+      border-top: 1px solid var(--line);
+    }
+
+    .chart-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .chart-head h2,
+    .table-head h2,
+    .detail-head h2 {
+      margin: 0;
+      font-size: 0.95rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .bar-chart {
+      height: 180px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(16px, 1fr));
+      gap: 6px;
+      align-items: end;
+      padding: 12px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background:
+        linear-gradient(to top, rgba(139, 92, 246, 0.18), rgba(20, 199, 184, 0.12)),
+        rgba(11, 20, 38, 0.78);
+    }
+
+    .bar-item {
+      min-height: 3px;
+      border-radius: 6px 6px 2px 2px;
+      background: linear-gradient(to top, #7d4fff, #2dd1bb);
+      position: relative;
+    }
+
+    .bar-item[data-value="0"] {
+      background: rgba(180, 182, 213, 0.35);
+      min-height: 2px;
+    }
+
+    .ops-kpi-grid {
+      border-top: 1px solid var(--line);
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .ops-grid {
+      display: grid;
+      gap: 12px;
+      padding: 0 14px 14px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ops-card {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: rgba(16, 24, 46, 0.6);
+      overflow: hidden;
+    }
+
+    .ops-table-wrap {
+      overflow: auto;
+      max-height: 320px;
+    }
+
+    .ops-table {
+      min-width: 560px;
+    }
+
+    .main-grid {
+      display: grid;
+      gap: 14px;
+      grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    }
+
+    .table-head,
+    .detail-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(13, 24, 45, 0.62);
+    }
+
+    .groups-table-wrap {
+      overflow: auto;
+      max-height: 560px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 760px;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--line);
+      font-size: 0.84rem;
+      vertical-align: top;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: rgba(20, 26, 52, 0.9);
+      color: #b8c7ef;
+      text-transform: uppercase;
+      font-size: 0.72rem;
+      letter-spacing: 0.05em;
+    }
+
+    tr.group-row {
+      cursor: pointer;
+    }
+
+    tr.group-row:hover {
+      background: rgba(143, 103, 238, 0.16);
+    }
+
+    tr.group-row.selected {
+      background: rgba(95, 235, 221, 0.16);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 74px;
+      padding: 4px 8px;
+      border-radius: 100px;
+      border: 1px solid rgba(184, 199, 239, 0.26);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      background: rgba(21, 32, 58, 0.84);
+      color: #d5def5;
+    }
+
+    .badge.new {
+      background: rgba(94, 147, 255, 0.2);
+      color: #b9d4ff;
+      border-color: rgba(94, 147, 255, 0.38);
+    }
+
+    .badge.investigating {
+      background: rgba(255, 200, 103, 0.18);
+      color: #ffe7c0;
+      border-color: rgba(255, 200, 103, 0.34);
+    }
+
+    .badge.fixed {
+      background: rgba(52, 214, 166, 0.18);
+      color: #d6fff0;
+      border-color: rgba(52, 214, 166, 0.36);
+    }
+
+    .badge.ignored {
+      background: rgba(180, 182, 213, 0.16);
+      color: #d8daeb;
+      border-color: rgba(180, 182, 213, 0.3);
+    }
+
+    .badge.ops-active {
+      background: rgba(52, 214, 166, 0.18);
+      color: #d6fff0;
+      border-color: rgba(52, 214, 166, 0.36);
+    }
+
+    .badge.ops-warning {
+      background: rgba(255, 200, 103, 0.18);
+      color: #ffe7c0;
+      border-color: rgba(255, 200, 103, 0.34);
+    }
+
+    .badge.ops-delete {
+      background: rgba(255, 127, 147, 0.2);
+      color: #ffd9df;
+      border-color: rgba(255, 127, 147, 0.4);
+    }
+
+    .detail-body {
+      padding: 12px 14px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .stack {
+      margin: 0;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: rgba(10, 20, 36, 0.72);
+      padding: 10px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: "JetBrains Mono", "Cascadia Code", monospace;
+      font-size: 0.75rem;
+      max-height: 180px;
+      overflow: auto;
+    }
+
+    .kv {
+      display: grid;
+      gap: 8px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      font-size: 0.82rem;
+    }
+
+    .kv div {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px;
+      background: rgba(14, 24, 44, 0.62);
+    }
+
+    .kv strong {
+      display: block;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .report-list {
+      display: grid;
+      gap: 10px;
+      max-height: 290px;
+      overflow: auto;
+    }
+
+    .report-item {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: rgba(14, 24, 44, 0.58);
+      padding: 10px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .report-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .report-message {
+      margin: 0;
+      font-weight: 700;
+      font-size: 0.82rem;
+    }
+
+    .report-meta {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.76rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .feedback-copy {
+      margin: 0;
+      font-size: 0.82rem;
+      font-weight: 600;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .empty {
+      padding: 20px 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .mono {
+      font-family: "JetBrains Mono", "Cascadia Code", monospace;
+      font-size: 0.76rem;
+      word-break: break-all;
+    }
+
+    @media (max-width: 1120px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .ops-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .shell {
+        width: calc(100% - 14px);
+        margin-top: 10px;
+      }
+
+      .tab-switch {
+        width: 100%;
+      }
+
+      .tab-button {
+        flex: 1;
+      }
+
+      .header-right {
+        width: 100%;
+        justify-content: stretch;
+      }
+
+      .header-right .button {
+        flex: 1;
+      }
+
+      .dashboard-identity {
+        max-width: none;
+        width: 100%;
+      }
+
+      .filter-grid .field {
+        grid-column: span 6 !important;
+      }
+
+      .filter-grid .field.search {
+        grid-column: span 12 !important;
+      }
+
+      .kv {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="header">
+      <div class="header-brand" title="Identitas dashboard super admin Wheel-O-Anything.">
+        <img class="header-logo" src="/assets/android-chrome-192x192.png?v=20260211b" alt="Wheel-O-Anything Logo">
+        <div class="header-copy">
+        <h1>Super Admin Control Center</h1>
+        <p>Pantau error, operasional room/event, dan aktivitas spin.</p>
+        </div>
+      </div>
+      <div class="header-right">
+        <p id="dashboardIdentity" class="dashboard-identity">Belum login Google</p>
+        <button id="logoutBtn" type="button" class="button danger">Logout</button>
+      </div>
+    </header>
+
+    <div class="top-status-wrap">
+      <p id="statusBanner" class="warn">Memuat dashboard...</p>
+    </div>
+
+    <nav class="tab-switch" role="tablist" aria-label="Super admin view switch">
+      <button id="opsTabBtn" type="button" class="tab-button is-active" role="tab" aria-selected="true" aria-controls="opsTabPanel">
+        Operational Snapshot
+      </button>
+      <button id="errorTabBtn" type="button" class="tab-button" role="tab" aria-selected="false" aria-controls="errorTabPanel">
+        Monitoring Error &amp; Health
+      </button>
+    </nav>
+
+    <section id="opsTabPanel" class="dashboard-tab-panel" role="tabpanel" aria-labelledby="opsTabBtn">
+      <section class="panel">
+        <form id="opsFilterForm" class="filter-grid">
+          <div class="field" style="grid-column: span 2;">
+            <label for="opsHoursSelect">Window</label>
+            <select id="opsHoursSelect">
+              <option value="1">1 jam</option>
+              <option value="6">6 jam</option>
+              <option value="24" selected>24 jam</option>
+              <option value="72">72 jam</option>
+              <option value="168">7 hari</option>
+            </select>
+          </div>
+          <div class="field" style="grid-column: span 2;">
+            <label for="opsStageSelect">Stage Room</label>
+            <select id="opsStageSelect">
+              <option value="">Semua</option>
+              <option value="active">Active</option>
+              <option value="warning">Warning</option>
+              <option value="delete_due">Delete Due</option>
+            </select>
+          </div>
+          <div class="field" style="grid-column: span 2;">
+            <label for="opsPresenceSelect">Presence</label>
+            <select id="opsPresenceSelect">
+              <option value="">Semua</option>
+              <option value="both">Admin + Display</option>
+              <option value="admin_only">Admin only</option>
+              <option value="display_only">Display only</option>
+              <option value="offline">Offline</option>
+            </select>
+          </div>
+          <div class="field" style="grid-column: span 2;">
+            <label for="opsSpinStatusSelect">Spin Result</label>
+            <select id="opsSpinStatusSelect">
+              <option value="">Semua</option>
+              <option value="success">Success</option>
+              <option value="error">Error</option>
+            </select>
+          </div>
+          <div class="field search" style="grid-column: span 3;">
+            <label for="opsSearchInput">Cari</label>
+            <input id="opsSearchInput" type="text" placeholder="event id / winner / prize / room path">
+          </div>
+          <div class="field" style="grid-column: span 1;">
+            <button id="opsApplyFilterBtn" type="submit" class="button">Apply</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="table-head">
+          <h2>Operational Snapshot</h2>
+          <div id="opsGeneratedMeta" class="mono">-</div>
+        </div>
+        <div class="kpi-grid ops-kpi-grid">
+          <article class="kpi">
+            <div class="label">Admin Online</div>
+            <div id="opsKpiAdminActive" class="value">0</div>
+            <div id="opsKpiAdminMeta" class="meta">0 user admin unik</div>
+          </article>
+          <article class="kpi">
+            <div class="label">Display Online</div>
+            <div id="opsKpiDisplayActive" class="value">0</div>
+            <div id="opsKpiDisplayMeta" class="meta">0 user display unik</div>
+          </article>
+          <article class="kpi">
+            <div class="label">Total Event Rooms</div>
+            <div id="opsKpiRoomsTotal" class="value">0</div>
+            <div id="opsKpiRoomsMeta" class="meta">0 aktif | 0 warning</div>
+          </article>
+          <article class="kpi">
+            <div class="label">Recent Spins</div>
+            <div id="opsKpiSpinsRecent" class="value">0</div>
+            <div id="opsKpiSpinsMeta" class="meta">window 0 jam | total 0</div>
+          </article>
+        </div>
+        <div class="ops-grid">
+          <section class="ops-card">
+            <div class="table-head">
+              <h2>Live Rooms</h2>
+              <div id="opsRoomMeta" class="mono">-</div>
+            </div>
+            <div class="ops-table-wrap">
+              <table class="ops-table">
+                <thead>
+                  <tr>
+                    <th>Event</th>
+                    <th>Stage</th>
+                    <th>Last Activity</th>
+                    <th>Entries</th>
+                    <th>Last Winner</th>
+                    <th>Presence</th>
+                  </tr>
+                </thead>
+                <tbody id="opsRoomTableBody">
+                  <tr><td colspan="6" class="empty">Belum ada data room aktif.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section class="ops-card">
+            <div class="table-head">
+              <h2>Recent Spins</h2>
+              <div id="opsSpinMeta" class="mono">-</div>
+            </div>
+            <div id="opsSpinList" class="report-list">
+              <div class="empty">Belum ada histori spin.</div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="table-head">
+          <h2>Admin Feedback / Report Problem</h2>
+          <div id="opsFeedbackMeta" class="mono">-</div>
+        </div>
+        <div id="opsFeedbackList" class="report-list">
+          <div class="empty">Belum ada feedback dari panel admin.</div>
+        </div>
+      </section>
+    </section>
+
+    <section id="errorTabPanel" class="dashboard-tab-panel" role="tabpanel" aria-labelledby="errorTabBtn" hidden>
+      <section class="panel">
+        <form id="filterForm" class="filter-grid">
+          <div class="field" style="grid-column: span 2;">
+            <label for="hoursSelect">Window</label>
+            <select id="hoursSelect">
+              <option value="6">6 jam</option>
+              <option value="24" selected>24 jam</option>
+              <option value="72">72 jam</option>
+              <option value="168">7 hari</option>
+            </select>
+          </div>
+          <div class="field" style="grid-column: span 2;">
+            <label for="statusSelect">Status</label>
+            <select id="statusSelect">
+              <option value="open" selected>Open (New + Investigating)</option>
+              <option value="">Semua</option>
+              <option value="new">New</option>
+              <option value="investigating">Investigating</option>
+              <option value="fixed">Fixed</option>
+              <option value="ignored">Ignored</option>
+            </select>
+          </div>
+          <div class="field" style="grid-column: span 2;">
+            <label for="severitySelect">Severity</label>
+            <select id="severitySelect">
+              <option value="">Semua</option>
+              <option value="critical">Critical</option>
+              <option value="error">Error</option>
+              <option value="warning">Warning</option>
+              <option value="info">Info</option>
+            </select>
+          </div>
+          <div class="field" style="grid-column: span 2;">
+            <label for="sourceSelect">Source</label>
+            <select id="sourceSelect">
+              <option value="">Semua</option>
+              <option value="frontend">Frontend</option>
+              <option value="backend">Backend</option>
+              <option value="unknown">Unknown</option>
+            </select>
+          </div>
+          <div class="field search" style="grid-column: span 3;">
+            <label for="searchInput">Cari</label>
+            <input id="searchInput" type="text" placeholder="fingerprint / pesan / route">
+          </div>
+          <div class="field" style="grid-column: span 1;">
+            <button id="applyFilterBtn" type="submit" class="button">Apply</button>
+          </div>
+          <div class="field" style="grid-column: span 1;">
+            <button id="exportJsonBtn" type="button" class="button ghost">Export JSON</button>
+          </div>
+          <div class="field" style="grid-column: span 1;">
+            <button id="exportCsvBtn" type="button" class="button ghost">Export CSV</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="kpi-grid">
+          <article class="kpi">
+            <div class="label">Total Reports</div>
+            <div id="kpiTotalReports" class="value">0</div>
+            <div class="meta">Semua report terkumpul</div>
+          </article>
+          <article class="kpi">
+            <div class="label">Unique Fingerprints</div>
+            <div id="kpiFingerprints" class="value">0</div>
+            <div class="meta">Group error unik</div>
+          </article>
+          <article class="kpi">
+            <div class="label">Reports (Window)</div>
+            <div id="kpiWindowReports" class="value">0</div>
+            <div id="kpiWindowText" class="meta">0 report pada periode aktif</div>
+          </article>
+          <article class="kpi">
+            <div class="label">Open Groups</div>
+            <div id="kpiOpenGroups" class="value">0</div>
+            <div class="meta">Status new/investigating</div>
+          </article>
+        </div>
+        <div class="chart-wrap">
+          <div class="chart-head">
+            <h2>Hourly Error &amp; Health Trend</h2>
+            <div id="chartMeta" class="mono">-</div>
+          </div>
+          <div id="hourlyChart" class="bar-chart" aria-label="Hourly Error Chart"></div>
+        </div>
+      </section>
+
+      <section class="main-grid">
+        <section class="panel">
+          <div class="table-head">
+            <h2>Error Groups</h2>
+            <div id="groupCountMeta" class="mono">0 group</div>
+          </div>
+          <div class="groups-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:40px;">
+                    <input id="groupSelectAllChk" type="checkbox" aria-label="Pilih semua group yang tampil">
+                  </th>
+                  <th>Last Seen</th>
+                  <th>Title</th>
+                  <th>Status</th>
+                  <th>Total</th>
+                  <th>Severity</th>
+                  <th>Source</th>
+                </tr>
+              </thead>
+              <tbody id="groupsTableBody">
+                <tr><td colspan="7" class="empty">Belum ada data.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <aside class="panel">
+          <div class="detail-head">
+            <h2>Group Detail</h2>
+            <div id="selectedFingerprint" class="mono">-</div>
+          </div>
+          <div class="detail-body">
+            <div id="groupDetailContent" class="empty">Pilih salah satu group untuk melihat detail report.</div>
+            <form id="statusUpdateForm" class="row" hidden>
+              <div class="field">
+                <label for="groupStatusSelect">Update Status</label>
+                <select id="groupStatusSelect">
+                  <option value="new">New</option>
+                  <option value="investigating">Investigating</option>
+                  <option value="fixed">Fixed</option>
+                  <option value="ignored">Ignored</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="groupStatusNote">Catatan</label>
+                <textarea id="groupStatusNote" placeholder="Opsional: alasan update status"></textarea>
+              </div>
+              <button id="updateStatusBtn" type="submit" class="button warn">Update Status (Selected)</button>
+            </form>
+            <section>
+              <h2 style="margin:0 0 10px;font-size:0.85rem;text-transform:uppercase;color:var(--muted);letter-spacing:.05em;">Recent Reports</h2>
+              <div id="reportList" class="report-list">
+                <div class="empty">Belum ada report untuk group ini.</div>
+              </div>
+            </section>
+          </div>
+        </aside>
+      </section>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script>
+    (function () {
+      var isFileProtocol = window.location.protocol === "file:";
+      var assetPrefix = isFileProtocol ? "./" : "/";
+      var faviconElement = document.getElementById("appFavicon");
+      if (faviconElement) {
+        faviconElement.href = assetPrefix + "assets/favicon-32x32.png";
+      }
+
+      function loadScript(source, onComplete) {
+        var scriptElement = document.createElement("script");
+        scriptElement.src = source;
+        scriptElement.defer = true;
+        scriptElement.onload = function () {
+          if (typeof onComplete === "function") {
+            onComplete();
+          }
+        };
+        scriptElement.onerror = function () {
+          console.error("Failed to load script:", source);
+        };
+        document.body.appendChild(scriptElement);
+      }
+
+      loadScript(assetPrefix + "js/firebase-config.js?v=20260224u", function () {
+        loadScript(assetPrefix + "js/super-admin-dashboard.js?v=20260226a");
+      });
+    })();
+  </script>
+</body>
+</html>
