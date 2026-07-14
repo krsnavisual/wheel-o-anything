@@ -8,14 +8,14 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="Wheel-O-Anything | Admin">
   <meta property="og:description" content="Panel Admin - Undian Interaktif untuk Kebutuhan Event.">
-  <meta property="og:image" content="https://wheel-o-anything.web.app/assets/wheeloany-og.png?v=20260211b">
+  <meta property="og:image" content="https://wheel.krsnavisual.com/assets/wheeloany-og.png?v=20260211b">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#121722">
-  <link rel="icon" href="https://wheel-o-anything.web.app/assets/favicon.ico?v=20260211b" sizes="any">
-  <link rel="icon" type="image/png" sizes="32x32" href="https://wheel-o-anything.web.app/assets/favicon-32x32.png?v=20260211b">
-  <link rel="icon" type="image/png" sizes="16x16" href="https://wheel-o-anything.web.app/assets/favicon-16x16.png?v=20260211b">
-  <link rel="apple-touch-icon" href="https://wheel-o-anything.web.app/assets/apple-touch-icon.png?v=20260211b">
-  <link rel="stylesheet" href="https://wheel-o-anything.web.app/styles.css?v=20260211b">
+  <link rel="icon" href="/assets/favicon.ico?v=20260211b" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png?v=20260211b">
+  <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16x16.png?v=20260211b">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=20260211b">
+  <link rel="stylesheet" href="/styles.css?v=20260225b">
 </head>
 <body class="admin-page page-preparing">
   <div id="pageLoader" class="page-loader" role="status" aria-live="polite" aria-label="Memuat panel admin">
@@ -27,7 +27,7 @@
   <main class="admin-shell">
     <header class="admin-header card">
       <div class="admin-brand">
-        <img class="admin-brand-logo" src="https://wheel-o-anything.web.app/assets/logo%20krsna%20new%20color.png?v=20260211b" alt="Krsna Visual Logo">
+        <img class="admin-brand-logo" src="/assets/main-logo-192x140.png?v=20260211b" alt="Wheel-O-Anything Logo">
         <div class="admin-brand-text">
           <h1>Wheel-O-Anything</h1>
           <p class="subtitle">Panel Admin - Undian Interaktif untuk Kebutuhan Event</p>
@@ -400,6 +400,11 @@
                 <span class="text-color-switch-track"></span>
               </label>
               <span class="text-color-switch-label">Putih</span>
+              <span class="text-color-switch-label">Zoom</span>
+              <label class="text-color-switch zoom-in-switch" aria-label="Aktifkan zoom nama tertunjuk" data-help="Zoom ke area jarum saat roda mulai melambat.">
+                <input id="winnerZoomEnabled" type="checkbox" aria-label="Switch zoom nama tertunjuk">
+                <span class="text-color-switch-track"></span>
+              </label>
               <label class="audio-tick-icon-toggle" data-help="Aktifkan/nonaktifkan efek suara.">
                 <input id="spinTickAudioEnabled" type="checkbox" checked aria-label="Audio Tick">
                 <span class="audio-tick-icon" aria-hidden="true">
@@ -469,6 +474,16 @@
       <p>&copy;2026 Krsna Visual. All rights reserved.</p>
       <p>Developed for event professionals &amp; VJ community.</p>
       <p>Questions? Hit me on Instagram <a href="https://instagram.com/krisnatalio" target="_blank" rel="noopener noreferrer">@krisnatalio</a></p>
+      <p>
+        <button
+          id="feedbackTriggerBtn"
+          type="button"
+          class="admin-feedback-trigger"
+          data-help="Kirim feedback atau lapor masalah ke panel super admin."
+        >
+          Feedback/Report Problem
+        </button>
+      </p>
       <p>Version 1.0 &middot; Updated 2026</p>
     </footer>
   </main>
@@ -531,14 +546,38 @@
     </section>
   </div>
 
+  <div id="feedbackDialog" class="winner-decision-dialog" hidden>
+    <div class="winner-decision-backdrop"></div>
+    <section class="winner-decision-panel feedback-dialog-panel" role="dialog" aria-modal="true" aria-labelledby="feedbackDialogTitle">
+      <p id="feedbackDialogTitle" class="winner-decision-title">Feedback / Report Problem</p>
+      <p class="winner-decision-message">Isi nama dan detail kendala untuk pengembangan aplikasi ini.</p>
+      <form id="feedbackForm" class="feedback-dialog-form">
+        <label class="field-label" for="feedbackNameInput">Nama</label>
+        <input id="feedbackNameInput" type="text" maxlength="80" class="number-input" placeholder="Opsional">
+        <label class="field-label" for="feedbackMessageInput">Pesan (maks 500 karakter)</label>
+        <textarea
+          id="feedbackMessageInput"
+          class="number-input feedback-message-input"
+          maxlength="500"
+          placeholder="e.g. tombol SPIN tidak merespons / tambah fitur untuk ... dong!"
+          required
+        ></textarea>
+        <p id="feedbackMessageCounter" class="feedback-message-counter">0/500 karakter</p>
+        <div class="winner-decision-actions">
+          <button id="feedbackCancelBtn" type="button" class="btn ghost">Batal</button>
+          <button id="feedbackSubmitBtn" type="submit" class="btn success">Kirim</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
   <div id="statusToastStack" class="status-toast-stack" aria-live="polite" aria-atomic="false"></div>
 
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="https://wheel-o-anything.web.app/js/firebase-config.js?v=20260211b"></script>
-  <script src="https://wheel-o-anything.web.app/js/shared.js?v=20260211b"></script>
-  <script src="https://wheel-o-anything.web.app/js/admin.js?v=20260211b"></script>
+  <script src="/js/firebase-config.js?v=20260224u"></script>
+  <script src="/js/shared.js?v=20260225f"></script>
+  <script src="/js/admin.js?v=20260705a"></script>
 </body>
 </html>
 

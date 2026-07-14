@@ -188,7 +188,9 @@ body.page-ready .admin-shell {
   max-width: 420px;
   min-width: min(100%, 320px);
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
 }
 
 .admin-brand {
@@ -200,7 +202,7 @@ body.page-ready .admin-shell {
 }
 
 .admin-brand-logo {
-  width: clamp(120px, 18vw, 220px);
+  width: clamp(84px, 12.6vw, 154px);
   height: auto;
   flex: 0 0 auto;
   filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.35));
@@ -691,7 +693,7 @@ body.page-ready .admin-shell {
 }
 
 .room-input {
-  text-transform: lowercase;
+  text-transform: none;
   transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
@@ -1542,6 +1544,35 @@ body.page-ready .admin-shell {
   color: #b6c2df;
 }
 
+.audio-tick-icon-toggle.is-runtime-muted .audio-tick-icon .icon-audio-on {
+  display: none;
+}
+
+.audio-tick-icon-toggle.is-runtime-muted .audio-tick-icon .icon-audio-off {
+  display: block;
+  stroke: #b6c2df;
+}
+
+.audio-tick-icon-toggle.is-runtime-muted .audio-tick-icon {
+  opacity: 0.74;
+}
+
+.audio-tick-icon-toggle.is-runtime-muted .audio-tick-text {
+  color: #b6c2df;
+}
+
+.audio-tick-icon-toggle.is-runtime-blocked .audio-tick-text::after {
+  content: " \1F512";
+  color: #ffd39b;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.audio-tick-icon-toggle.is-runtime-unsupported .audio-tick-text::after {
+  content: " unsupported";
+  color: #ffd39b;
+}
+
 .audio-tick-icon-toggle input:disabled + .audio-tick-icon {
   opacity: 0.5;
 }
@@ -2070,6 +2101,34 @@ body.page-ready .admin-shell {
   text-decoration: underline;
 }
 
+.admin-feedback-trigger {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: #8ceee3;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.admin-feedback-trigger:hover {
+  color: #b9fff6;
+}
+
+.admin-feedback-trigger:focus-visible {
+  outline: 2px solid rgba(140, 238, 227, 0.6);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.admin-feedback-trigger:disabled {
+  color: #7480a7;
+  text-decoration: none;
+  cursor: not-allowed;
+}
+
 .winner-decision-dialog {
   position: fixed;
   inset: 0;
@@ -2125,6 +2184,33 @@ body.page-ready .admin-shell {
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.feedback-dialog-panel {
+  width: min(620px, calc(100vw - 32px));
+}
+
+.feedback-dialog-form {
+  margin-top: 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.feedback-dialog-form .field-label {
+  margin: 0;
+}
+
+.feedback-message-input {
+  min-height: 140px;
+  resize: vertical;
+  line-height: 1.4;
+}
+
+.feedback-message-counter {
+  margin: 0;
+  text-align: right;
+  color: #aeb7d5;
+  font-size: 0.78rem;
 }
 
 body.dialog-open {
@@ -2456,6 +2542,11 @@ html {
     inset 0 -1px 0 rgba(0, 0, 0, 0.28);
 }
 
+.banner-category[hidden],
+.banner-prize[hidden] {
+  display: none !important;
+}
+
 .banner-category::before,
 .banner-category::after {
   content: "";
@@ -2519,7 +2610,7 @@ html {
     flex-basis: 100%;
     max-width: 100%;
     width: 100%;
-    justify-content: flex-start;
+    align-items: flex-start;
   }
 
   .header-room-row {
@@ -2572,18 +2663,19 @@ html {
   }
 
   .admin-brand {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
   }
 
   .admin-brand-logo {
-    width: clamp(110px, 36vw, 170px);
+    width: clamp(77px, 25.2vw, 119px);
     height: auto;
   }
 
   .admin-brand-text {
-    width: 100%;
+    width: auto;
+    min-width: 0;
   }
 
   .admin-header .subtitle {

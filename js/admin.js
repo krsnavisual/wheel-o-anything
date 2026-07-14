@@ -41,6 +41,7 @@
     customColor3Wrap: document.getElementById("customColor3Wrap"),
     customColor4Wrap: document.getElementById("customColor4Wrap"),
     sliceTextColorSwitch: document.getElementById("sliceTextColorSwitch"),
+    winnerZoomEnabled: document.getElementById("winnerZoomEnabled"),
     spinTickAudioEnabled: document.getElementById("spinTickAudioEnabled"),
     palettePreview: document.getElementById("palettePreview"),
     generateDisplayLinkBtn: document.getElementById("generateDisplayLinkBtn"),
@@ -70,7 +71,15 @@
     exportChoiceDialog: document.getElementById("exportChoiceDialog"),
     exportChoiceWhatsappBtn: document.getElementById("exportChoiceWhatsappBtn"),
     exportChoiceTxtBtn: document.getElementById("exportChoiceTxtBtn"),
-    exportChoiceCancelBtn: document.getElementById("exportChoiceCancelBtn")
+    exportChoiceCancelBtn: document.getElementById("exportChoiceCancelBtn"),
+    feedbackTriggerBtn: document.getElementById("feedbackTriggerBtn"),
+    feedbackDialog: document.getElementById("feedbackDialog"),
+    feedbackForm: document.getElementById("feedbackForm"),
+    feedbackNameInput: document.getElementById("feedbackNameInput"),
+    feedbackMessageInput: document.getElementById("feedbackMessageInput"),
+    feedbackMessageCounter: document.getElementById("feedbackMessageCounter"),
+    feedbackCancelBtn: document.getElementById("feedbackCancelBtn"),
+    feedbackSubmitBtn: document.getElementById("feedbackSubmitBtn")
   };
 
   function getOrCreateAdminSessionId() {
@@ -107,7 +116,9 @@
   var roomId = common.getRoomIdFromUrl();
   var roomAccessKey = common.getRoomAccessKeyFromUrl();
   var adminSessionId = getOrCreateAdminSessionId();
-  var authReady = false;
+  var adminClientId = typeof common.getOrCreateClientIdentity === "function"
+    ? common.getOrCreateClientIdentity()
+    : common.randomId("client");
   var roomRef = null;
   var roomUnsubscribers = [];
   var presenceTimer = 0;
@@ -115,6 +126,7 @@
   var lastSpinResultId = "";
   var lastKnownDisplayRotation = NaN;
   var lastDisplaySeenAt = 0;
+  var displayReconnectGraceUntilMs = 0;
   var lastDisplayClientLabel = "";
   var displayReady = false;
   var hasDisplayLinkBeenClicked = false;
@@ -134,11 +146,14 @@
   var ACTIVE_ADMIN_STALE_MS = 7000;
   var ACTIVE_ADMIN_MONITOR_MS = 1200;
   var ACTIVE_ADMIN_RETRY_MS = 1400;
-  var DISPLAY_STALE_MS = 7000;
+  var DISPLAY_SPIN_STALE_MS = 15000;
+  var DISPLAY_UI_STALE_MS = 30000;
+  var DISPLAY_RECONNECT_GRACE_MS = 8000;
   var SPIN_RESULT_RECOVERY_MAX_AGE_MS = 15 * 60 * 1000;
   var WINNER_HISTORY_MAX = 200;
   var LOCAL_STORAGE_PREFIX = "wheel-admin-state-v1:";
   var ROOM_KEY_STORAGE_PREFIX = "wheel-admin-room-key-v1:";
+  var ROOM_DISPLAY_STORAGE_PREFIX = "wheel-admin-room-display-v1:";
   var ADMIN_STATE_MIN_WRITE_INTERVAL_MS = 180;
   var SPIN_COMMAND_MIN_INTERVAL_MS = 600;
   var SPIN_COMMAND_START_DELAY_MS = 320;
@@ -153,8 +168,13 @@
   var INITIAL_TOAST_MAX_WAIT_MS = 7000;
   var DEFAULT_CUSTOM_COLORS = ["#8b5cf6", "#14c7b8", "#b48cff", "#ffd166"];
   var DEFAULT_TEXT_COLOR = "#000000";
-  var ADMIN_PAGE_PATH = "/wheel-o-anything";
-  var DISPLAY_PAGE_PATH = "/wheel-o-anything/display";
+  var ADMIN_CANONICAL_ORIGIN = "https://wheel.krsnavisual.com";
+  var ADMIN_ALIAS_HOSTS = {
+    "krsnavisual.com": true,
+    "www.krsnavisual.com": true
+  };
+  var ADMIN_PAGE_PATH = window.location.protocol === "file:" ? "./index.html" : "/";
+  var DISPLAY_PAGE_PATH = window.location.protocol === "file:" ? "./display.html" : "/display";
   var ROOM_META_NODE_KEY = "meta";
   var RETENTION_WARNING_AFTER_DAYS = 2;
   var RETENTION_HARD_DELETE_AFTER_DAYS = 3;
@@ -165,12 +185,14 @@
   var TOAST_RATE_LIMIT = 8;
   var TOAST_SUPPRESS_NOTICE_COOLDOWN_MS = 16000;
   var TOAST_SUPPRESS_MESSAGE = "Notifikasi dipadatkan.";
-  var ENTRIES_ACTION_MIN_INTERVAL_MS = 260;
+  var ENTRIES_ACTION_MIN_INTERVAL_MS = 90;
   var ADMIN_STATE_DEBOUNCE_MS = 220;
   var EVENT_ID_AUTO_COMMIT_DELAY_MS = 2000;
   var MAX_DISPLAY_ENTRIES = 1000;
   var DISABLED_FEATURE_TAP_MAX_MOVE_PX = 12;
   var DISABLED_FEATURE_TAP_MAX_DURATION_MS = 900;
+  var FEEDBACK_NAME_MAX_LENGTH = 80;
+  var FEEDBACK_MESSAGE_MAX_LENGTH = 500;
   var DISABLED_FEATURE_SELECTOR =
     "button[disabled], input[disabled], select[disabled], textarea[readonly], [aria-disabled='true'], .text-color-switch.is-disabled, .audio-tick-icon-toggle.is-disabled, #entriesEventRequiredOverlay";
   var appearance = {
@@ -184,6 +206,7 @@
   var takeOverDecisionResolver = null;
   var clearEntriesDecisionResolver = null;
   var exportChoiceResolver = null;
+  var feedbackSubmitInFlight = false;
   var isHydratingState = false;
   var roomHydrationToken = 0;
   var lastToastSignature = "";
@@ -203,8 +226,9 @@
   var activeAdminLastSeen = 0;
   var isActiveAdmin = false;
   var lastAdminStateId = "";
-  var queuedEntriesAction = "";
+  var queuedEntriesActions = [];
   var entriesActionFrame = 0;
+  var entryCountUpdateFrame = 0;
   var entriesActionTimer = 0;
   var lastEntriesActionAt = 0;
   var entriesActionBusy = false;
@@ -217,6 +241,14 @@
   var displayAppliedStateId = "";
   var displayAppliedEntriesSignature = "";
   var displayAppliedEntriesCount = -1;
+  var displayAudioRuntime = {
+    available: false,
+    desiredEnabled: true,
+    contextState: "unknown",
+    outputState: "unknown",
+    canOutput: false,
+    updatedAt: 0
+  };
   var isAdminStateWriteInFlight = false;
   var adminStateWriteSeq = 0;
   var adminStateWriteAckSeq = 0;
@@ -225,6 +257,12 @@
   var lastContinueCommandWriteAt = 0;
   var roomIdAutoCommitTimer = 0;
   var disabledFeaturePointerTrack = null;
+  var entriesSnapshotCache = {
+    raw: null,
+    entries: [],
+    signature: "",
+    count: 0
+  };
 
   function getRoomKeyStorageKey(targetRoomId) {
     var normalizedRoomId = common.sanitizeRoomId(targetRoomId);
@@ -232,6 +270,45 @@
       return "";
     }
     return ROOM_KEY_STORAGE_PREFIX + normalizedRoomId;
+  }
+
+  function getRoomDisplayStorageKey(targetRoomId) {
+    var normalizedRoomId = common.sanitizeRoomId(targetRoomId);
+    if (!normalizedRoomId) {
+      return "";
+    }
+    return ROOM_DISPLAY_STORAGE_PREFIX + normalizedRoomId;
+  }
+
+  function mapLegacyAdminPathname(pathname) {
+    var rawPathname = String(pathname || "/");
+    var legacyBasePath = "/wheel-o-anything";
+    if (rawPathname === legacyBasePath || rawPathname === legacyBasePath + "/") {
+      return "/";
+    }
+    if (rawPathname.indexOf(legacyBasePath + "/") === 0) {
+      var mappedPath = rawPathname.slice(legacyBasePath.length);
+      return mappedPath || "/";
+    }
+    return rawPathname;
+  }
+
+  function redirectToCanonicalAdminOriginIfNeeded() {
+    if (window.location.protocol === "file:") {
+      return false;
+    }
+    var hostname = String(window.location.hostname || "").trim().toLowerCase();
+    if (!hostname || !ADMIN_ALIAS_HOSTS[hostname]) {
+      return false;
+    }
+    var mappedPathname = mapLegacyAdminPathname(window.location.pathname);
+    var targetUrl =
+      ADMIN_CANONICAL_ORIGIN +
+      mappedPathname +
+      String(window.location.search || "") +
+      String(window.location.hash || "");
+    window.location.replace(targetUrl);
+    return true;
   }
 
   function loadStoredRoomAccessKey(targetRoomId) {
@@ -259,6 +336,124 @@
     }
   }
 
+  function loadStoredRoomIdDisplay(targetRoomId) {
+    var normalizedRoomId = common.sanitizeRoomId(targetRoomId);
+    var key = getRoomDisplayStorageKey(normalizedRoomId);
+    if (!key || !window.localStorage) {
+      return "";
+    }
+    try {
+      var storedValue = sanitizeRoomIdDisplayValue(window.localStorage.getItem(key));
+      if (!storedValue) {
+        return "";
+      }
+      if (common.sanitizeRoomId(storedValue) !== normalizedRoomId) {
+        return "";
+      }
+      return storedValue;
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function saveStoredRoomIdDisplay(targetRoomId, targetRoomIdDisplay) {
+    var normalizedRoomId = common.sanitizeRoomId(targetRoomId);
+    var key = getRoomDisplayStorageKey(normalizedRoomId);
+    if (!key || !window.localStorage) {
+      return;
+    }
+    var displayValue = sanitizeRoomIdDisplayValue(targetRoomIdDisplay);
+    if (!displayValue) {
+      return;
+    }
+    if (common.sanitizeRoomId(displayValue) !== normalizedRoomId) {
+      return;
+    }
+    try {
+      window.localStorage.setItem(key, displayValue);
+    } catch (error) {
+      // no-op
+    }
+  }
+
+  function resolveRoomIdDisplayValue(targetRoomId, preferredRoomIdDisplay) {
+    var normalizedRoomId = common.sanitizeRoomId(targetRoomId);
+    if (!normalizedRoomId) {
+      return "";
+    }
+    var preferredValue = sanitizeRoomIdDisplayValue(preferredRoomIdDisplay);
+    if (preferredValue && common.sanitizeRoomId(preferredValue) === normalizedRoomId) {
+      return preferredValue;
+    }
+    var storedValue = loadStoredRoomIdDisplay(normalizedRoomId);
+    if (storedValue) {
+      return storedValue;
+    }
+    return normalizedRoomId;
+  }
+
+  function sanitizeRoomIdDisplayForRoom(targetRoomId, candidateDisplayValue) {
+    var normalizedRoomId = common.sanitizeRoomId(targetRoomId);
+    if (!normalizedRoomId) {
+      return "";
+    }
+    var displayValue = sanitizeRoomIdDisplayValue(candidateDisplayValue);
+    if (!displayValue) {
+      return "";
+    }
+    if (common.sanitizeRoomId(displayValue) !== normalizedRoomId) {
+      return "";
+    }
+    return displayValue;
+  }
+
+  function pushRoomIdDisplayToMeta(targetRoomRef, targetRoomId, displayValue) {
+    if (!targetRoomRef) {
+      return Promise.resolve(false);
+    }
+    var normalizedRoomId = common.sanitizeRoomId(targetRoomId);
+    var normalizedDisplayValue = sanitizeRoomIdDisplayForRoom(normalizedRoomId, displayValue);
+    if (!normalizedRoomId || !normalizedDisplayValue) {
+      return Promise.resolve(false);
+    }
+    var patch = {};
+    patch[ROOM_META_NODE_KEY + "/roomIdDisplay"] = normalizedDisplayValue;
+    return targetRoomRef.update(patch).then(function () {
+      saveStoredRoomIdDisplay(normalizedRoomId, normalizedDisplayValue);
+      return true;
+    }).catch(function () {
+      return false;
+    });
+  }
+
+  function hydrateRoomIdDisplayFromMeta(targetRoomRef, targetRoomId, token) {
+    if (!targetRoomRef) {
+      return Promise.resolve();
+    }
+    var normalizedRoomId = common.sanitizeRoomId(targetRoomId);
+    if (!normalizedRoomId) {
+      return Promise.resolve();
+    }
+    return targetRoomRef.child(ROOM_META_NODE_KEY + "/roomIdDisplay").once("value").then(function (snapshot) {
+      if (token !== roomHydrationToken || targetRoomRef !== roomRef || normalizedRoomId !== roomId) {
+        return;
+      }
+      if (isRoomIdDirty || !ui.roomIdInput) {
+        return;
+      }
+      var rawValue = snapshot && typeof snapshot.val === "function" ? snapshot.val() : "";
+      var remoteDisplayValue = sanitizeRoomIdDisplayForRoom(normalizedRoomId, rawValue);
+      if (!remoteDisplayValue) {
+        return;
+      }
+      ui.roomIdInput.value = remoteDisplayValue;
+      saveStoredRoomIdDisplay(normalizedRoomId, remoteDisplayValue);
+      updateEntryCount();
+    }).catch(function () {
+      return null;
+    });
+  }
+
   function resolveRoomAccessKey(targetRoomId, preferredRoomAccessKey) {
     var normalizedRoomId = common.sanitizeRoomId(targetRoomId);
     if (!normalizedRoomId) {
@@ -275,13 +470,39 @@
     return common.generateRoomAccessKey();
   }
 
-  function parseEntries(raw) {
-    return String(raw || "")
+  function updateAdminAuthUi() {
+    updateControlAccessState();
+    updateInfoPanelIndicators();
+  }
+
+  function getEntriesSnapshot(raw) {
+    var rawText = String(raw || "");
+    if (entriesSnapshotCache.raw === rawText) {
+      return entriesSnapshotCache;
+    }
+
+    var entriesList = rawText
       .split(/\r?\n/)
       .map(function (line) {
         return line.trim();
       })
       .filter(Boolean);
+
+    entriesSnapshotCache = {
+      raw: rawText,
+      entries: entriesList,
+      signature: entriesList.length ? entriesList.join("\n") : "",
+      count: entriesList.length
+    };
+    return entriesSnapshotCache;
+  }
+
+  function getCurrentEntriesSnapshot() {
+    return getEntriesSnapshot(ui.entriesInput && ui.entriesInput.value);
+  }
+
+  function parseEntries(raw) {
+    return getEntriesSnapshot(raw).entries.slice();
   }
 
   function sanitizeEntriesList(value) {
@@ -307,7 +528,7 @@
   }
 
   function getCurrentEntriesSignature() {
-    return buildEntriesSignature(parseEntries(ui.entriesInput && ui.entriesInput.value));
+    return getCurrentEntriesSnapshot().signature;
   }
 
   function updateEntrySyncIndicator(entriesSignature, entriesCount) {
@@ -393,6 +614,10 @@
     return Boolean(roomRef && roomId && !isHydratingState && !isActiveAdmin);
   }
 
+  function isAuthLocked() {
+    return false;
+  }
+
   function setControlDisabled(control, nextValue) {
     if (!control) {
       return;
@@ -420,6 +645,18 @@
     return !common.sanitizeRoomId(ui.roomIdInput.value);
   }
 
+  function sanitizeRoomIdDisplayValue(value) {
+    var text = String(value == null ? "" : value)
+      .replace(/[\u0000-\u001f\u007f]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    text = text.replace(/[^A-Za-z0-9 _-]+/g, "");
+    if (!text) {
+      return "";
+    }
+    return text.slice(0, 64);
+  }
+
   function sanitizeDisplayClientLabel(value) {
     var text = String(value == null ? "" : value)
       .replace(/[\u0000-\u001f\u007f]/g, " ")
@@ -434,15 +671,108 @@
     return text;
   }
 
+  function createDefaultDisplayAudioRuntime() {
+    return {
+      available: false,
+      desiredEnabled: true,
+      contextState: "unknown",
+      outputState: "unknown",
+      canOutput: false,
+      updatedAt: 0
+    };
+  }
+
+  function sanitizeDisplayAudioRuntime(value) {
+    if (!value || typeof value !== "object") {
+      return createDefaultDisplayAudioRuntime();
+    }
+    var outputState = String(value.outputState || "").trim().toLowerCase();
+    if (
+      outputState !== "audible" &&
+      outputState !== "muted" &&
+      outputState !== "blocked" &&
+      outputState !== "unsupported"
+    ) {
+      outputState = "unknown";
+    }
+    var contextState = String(value.contextState || "").trim().toLowerCase();
+    if (!contextState) {
+      contextState = "unknown";
+    } else if (contextState.length > 32) {
+      contextState = contextState.slice(0, 32);
+    }
+    var desiredEnabled = typeof value.desiredEnabled === "boolean" ? value.desiredEnabled : true;
+    var canOutput = typeof value.canOutput === "boolean"
+      ? value.canOutput
+      : Boolean(desiredEnabled && outputState === "audible");
+    var updatedAt = Number(value.updatedAt) || 0;
+    if (updatedAt < 0) {
+      updatedAt = 0;
+    }
+    return {
+      available: true,
+      desiredEnabled: desiredEnabled,
+      contextState: contextState,
+      outputState: outputState,
+      canOutput: canOutput,
+      updatedAt: updatedAt
+    };
+  }
+
+  function updateSpinTickAudioRuntimeVisual() {
+    if (!ui.spinTickAudioEnabled || !ui.spinTickAudioEnabled.parentElement) {
+      return;
+    }
+    var toggle = ui.spinTickAudioEnabled.parentElement;
+    var displaySnapshot = getDisplayPresenceSnapshot();
+    var displayConnected = displaySnapshot.uiState === "connected";
+    var settingEnabled = Boolean(ui.spinTickAudioEnabled.checked);
+    var runtimeMuted = false;
+    var runtimeBlocked = false;
+    var runtimeUnsupported = false;
+    var runtimeHint = "";
+
+    if (settingEnabled && displayConnected && displayAudioRuntime.available) {
+      runtimeMuted = !displayAudioRuntime.canOutput || displayAudioRuntime.outputState !== "audible";
+      runtimeBlocked = runtimeMuted && displayAudioRuntime.outputState === "blocked";
+      runtimeUnsupported = runtimeMuted && displayAudioRuntime.outputState === "unsupported";
+      if (runtimeUnsupported) {
+        runtimeHint = "Audio belum aktif: browser display tidak mendukung Web Audio.";
+      } else if (runtimeBlocked) {
+        runtimeHint = "Audio belum aktif: panel display perlu interaksi browser (tap/keyboard).";
+      } else if (runtimeMuted) {
+        runtimeHint = "Audio display masih muted.";
+      } else {
+        runtimeHint = "Audio display aktif.";
+      }
+    } else if (!settingEnabled) {
+      runtimeHint = "SFX dimatikan dari panel admin.";
+    }
+
+    toggle.classList.toggle("is-runtime-muted", runtimeMuted);
+    toggle.classList.toggle("is-runtime-blocked", runtimeBlocked);
+    toggle.classList.toggle("is-runtime-unsupported", runtimeUnsupported);
+    toggle.dataset.audioRuntime = runtimeMuted ? "muted" : "normal";
+    if (runtimeHint) {
+      toggle.setAttribute("title", runtimeHint);
+    } else {
+      toggle.removeAttribute("title");
+    }
+  }
+
   function hasConnectedActiveEvent() {
     return Boolean(roomRef && !isHydratingState && isEventIdActive());
   }
 
   function updateControllerRoleBadge() {
+    var authLocked = isAuthLocked();
     var hasConnectedRoom = hasConnectedActiveEvent();
-    var roleKey = "admin";
-    var roleValue = "ADMIN";
-    if (hasConnectedRoom) {
+    var roleKey = "setup";
+    var roleValue = "SETUP";
+    if (authLocked) {
+      roleKey = "setup";
+      roleValue = "SETUP";
+    } else if (hasConnectedRoom) {
       if (isActiveAdmin) {
         roleKey = "admin";
         roleValue = "ADMIN";
@@ -450,6 +780,9 @@
         roleKey = "read-only";
         roleValue = "VIEW-ONLY";
       }
+    } else {
+      roleKey = "setup";
+      roleValue = "SETUP";
     }
     var canTakeOver = roleKey === "read-only";
     if (ui.adminRoleBadge) {
@@ -480,11 +813,15 @@
   }
 
   function updateWinnerHistoryActionState() {
+    var authLocked = isAuthLocked();
     var eventInactive = !isEventIdActive();
-    var locked = eventInactive || isHydratingState || isReadOnlyLocked() || isSpinning;
+    var locked = authLocked || eventInactive || isHydratingState || isReadOnlyLocked() || isSpinning;
     var hasHistory = winnerHistory.length > 0;
     setControlDisabled(ui.clearWinnerHistoryBtn, locked || !hasHistory);
-    setControlDisabled(ui.exportWinnerHistoryBtn, eventInactive || isHydratingState || isSpinning || !hasHistory);
+    setControlDisabled(
+      ui.exportWinnerHistoryBtn,
+      authLocked || eventInactive || isHydratingState || isSpinning || !hasHistory
+    );
 
     if (!ui.winnerHistoryList) {
       return;
@@ -496,17 +833,32 @@
   }
 
   function updateControlAccessState() {
+    var authLocked = isAuthLocked();
     var eventInactive = !isEventIdActive();
-    var locked = eventInactive || isHydratingState || isReadOnlyLocked() || isSpinning;
-    var entriesCount = ui.entriesInput ? parseEntries(ui.entriesInput.value).length : 0;
+    var locked = authLocked || eventInactive || isHydratingState || isReadOnlyLocked() || isSpinning;
+    var entriesCount = ui.entriesInput ? getCurrentEntriesSnapshot().count : 0;
+    var hasConnectedRoom = hasConnectedActiveEvent();
     var hasRoomDraftId = Boolean(
       ui.roomIdInput && common.sanitizeRoomId(ui.roomIdInput.value)
     );
 
+    var roomIdInputLocked = authLocked || isHydratingState || isSpinning;
     setControlDisabled(ui.roomIdInput, isHydratingState || isSpinning);
-    setControlDisabled(ui.generateDisplayLinkBtn, !hasRoomDraftId || isRoomIdDirty);
-    setControlDisabled(ui.entriesTabNamesBtn, eventInactive || isHydratingState || isSpinning);
-    setControlDisabled(ui.entriesTabWinnersBtn, eventInactive || isHydratingState || isSpinning);
+    if (ui.roomIdInput) {
+      ui.roomIdInput.readOnly = roomIdInputLocked;
+      ui.roomIdInput.setAttribute("aria-readonly", roomIdInputLocked ? "true" : "false");
+      ui.roomIdInput.style.cursor = "";
+      if (isHydratingState || isSpinning) {
+        ui.roomIdInput.setAttribute("title", "Event ID dikunci sementara.");
+      }
+    }
+    setControlDisabled(ui.generateDisplayLinkBtn, authLocked || !hasRoomDraftId || isRoomIdDirty);
+    setControlDisabled(
+      ui.feedbackTriggerBtn,
+      authLocked || !hasConnectedRoom || feedbackSubmitInFlight
+    );
+    setControlDisabled(ui.entriesTabNamesBtn, authLocked || eventInactive || isHydratingState || isSpinning);
+    setControlDisabled(ui.entriesTabWinnersBtn, authLocked || eventInactive || isHydratingState || isSpinning);
     if (ui.entriesInput) {
       ui.entriesInput.readOnly = locked;
       ui.entriesInput.setAttribute("aria-disabled", locked ? "true" : "false");
@@ -516,7 +868,7 @@
       ui.entriesEventRequiredOverlay.hidden = !eventInactive;
       ui.entriesEventRequiredOverlay.setAttribute("aria-hidden", eventInactive ? "false" : "true");
     }
-    setControlDisabled(ui.shuffleEntriesBtn, locked || entriesActionBusy);
+    setControlDisabled(ui.shuffleEntriesBtn, locked);
     setControlDisabled(ui.sortEntriesBtn, locked || entriesActionBusy);
     setControlDisabled(ui.clearEntriesBtn, locked || entriesCount === 0);
     setControlDisabled(ui.autoRemoveWinner, locked);
@@ -529,15 +881,21 @@
     setControlDisabled(ui.customColor3, locked);
     setControlDisabled(ui.customColor4, locked);
     setControlDisabled(ui.sliceTextColorSwitch, locked);
+    setControlDisabled(ui.winnerZoomEnabled, locked);
     setControlDisabled(ui.spinTickAudioEnabled, locked);
     if (ui.sliceTextColorSwitch && ui.sliceTextColorSwitch.parentElement) {
       ui.sliceTextColorSwitch.parentElement.classList.toggle("is-disabled", locked);
       ui.sliceTextColorSwitch.parentElement.setAttribute("aria-disabled", locked ? "true" : "false");
     }
+    if (ui.winnerZoomEnabled && ui.winnerZoomEnabled.parentElement) {
+      ui.winnerZoomEnabled.parentElement.classList.toggle("is-disabled", locked);
+      ui.winnerZoomEnabled.parentElement.setAttribute("aria-disabled", locked ? "true" : "false");
+    }
     if (ui.spinTickAudioEnabled && ui.spinTickAudioEnabled.parentElement) {
       ui.spinTickAudioEnabled.parentElement.classList.toggle("is-disabled", locked);
       ui.spinTickAudioEnabled.parentElement.setAttribute("aria-disabled", locked ? "true" : "false");
     }
+    updateSpinTickAudioRuntimeVisual();
 
     if (ui.customColorCountRadios && ui.customColorCountRadios.length) {
       for (var i = 0; i < ui.customColorCountRadios.length; i += 1) {
@@ -604,10 +962,19 @@
   }
 
   function handleDisabledFeatureAttempt(event) {
-    if (!event || isEventIdActive() || !isEventIdInputEmpty()) {
+    if (!event) {
       clearDisabledFeaturePointerTrack();
       return;
     }
+
+    var authLocked = isAuthLocked();
+    var eventIdStillMissing = !isEventIdActive() && isEventIdInputEmpty();
+    if (!authLocked && !eventIdStillMissing) {
+      clearDisabledFeaturePointerTrack();
+      return;
+    }
+
+    var disabledHintMessage = EVENT_ID_EMPTY_TOAST_MESSAGE;
 
     var eventType = String(event.type || "");
     if (!eventType) {
@@ -623,7 +990,7 @@
       var pointerType = String(event.pointerType || "");
       var isTouchLikePointer = pointerType === "touch" || pointerType === "pen";
       if (!isTouchLikePointer) {
-        setStatus(EVENT_ID_EMPTY_TOAST_MESSAGE, "warn");
+        setStatus(disabledHintMessage, "warn");
         return;
       }
 
@@ -672,7 +1039,7 @@
     if (!resolveDisabledFeatureTarget(event)) {
       return;
     }
-    setStatus(EVENT_ID_EMPTY_TOAST_MESSAGE, "warn");
+    setStatus(disabledHintMessage, "warn");
   }
 
   function renderWinnerHistory() {
@@ -714,7 +1081,7 @@
       removeButton.setAttribute("aria-label", "Anulir pemenang " + item.name);
       removeButton.setAttribute("data-help", "Anulir pemenang ini.");
       removeButton.setAttribute("title", "Anulir pemenang ini.");
-      removeButton.disabled = isHydratingState || isReadOnlyLocked();
+      removeButton.disabled = isAuthLocked() || isHydratingState || isReadOnlyLocked();
 
       mainBlock.appendChild(nameLine);
       if (contextLineText) {
@@ -879,7 +1246,8 @@
       isDialogVisible(ui.winnerDecisionDialog) ||
       isDialogVisible(ui.takeOverConfirmDialog) ||
       isDialogVisible(ui.clearEntriesConfirmDialog) ||
-      isDialogVisible(ui.exportChoiceDialog);
+      isDialogVisible(ui.exportChoiceDialog) ||
+      isDialogVisible(ui.feedbackDialog);
     document.body.classList.toggle("dialog-open", shouldLock);
   }
 
@@ -1013,6 +1381,164 @@
 
     return new Promise(function (resolve) {
       exportChoiceResolver = resolve;
+    });
+  }
+
+  function sanitizeFeedbackName(value) {
+    var text = String(value == null ? "" : value)
+      .replace(/[\u0000-\u001f\u007f]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!text) {
+      return "";
+    }
+    if (text.length > FEEDBACK_NAME_MAX_LENGTH) {
+      return text.slice(0, FEEDBACK_NAME_MAX_LENGTH).trim();
+    }
+    return text;
+  }
+
+  function sanitizeFeedbackMessage(value) {
+    var text = String(value == null ? "" : value)
+      .replace(/\u0000/g, "")
+      .replace(/\r\n?/g, "\n")
+      .replace(/[ \t]+\n/g, "\n")
+      .trim();
+    if (!text) {
+      return "";
+    }
+    if (text.length > FEEDBACK_MESSAGE_MAX_LENGTH) {
+      return text.slice(0, FEEDBACK_MESSAGE_MAX_LENGTH).trim();
+    }
+    return text;
+  }
+
+  function updateFeedbackMessageCounter() {
+    if (!ui.feedbackMessageCounter || !ui.feedbackMessageInput) {
+      return;
+    }
+    var maxLength = Math.max(
+      1,
+      Math.round(Number(ui.feedbackMessageInput.getAttribute("maxlength")) || FEEDBACK_MESSAGE_MAX_LENGTH)
+    );
+    var currentLength = String(ui.feedbackMessageInput.value || "").length;
+    if (currentLength > maxLength) {
+      currentLength = maxLength;
+    }
+    ui.feedbackMessageCounter.textContent = currentLength + "/" + maxLength + " karakter";
+  }
+
+  function setFeedbackSubmitting(nextValue) {
+    feedbackSubmitInFlight = Boolean(nextValue);
+    setControlDisabled(ui.feedbackSubmitBtn, feedbackSubmitInFlight);
+    setControlDisabled(ui.feedbackCancelBtn, feedbackSubmitInFlight);
+    if (ui.feedbackForm) {
+      ui.feedbackForm.setAttribute("aria-busy", feedbackSubmitInFlight ? "true" : "false");
+    }
+    if (ui.feedbackNameInput) {
+      ui.feedbackNameInput.readOnly = feedbackSubmitInFlight;
+    }
+    if (ui.feedbackMessageInput) {
+      ui.feedbackMessageInput.readOnly = feedbackSubmitInFlight;
+    }
+  }
+
+  function closeFeedbackDialog(options) {
+    var opts = options && typeof options === "object" ? options : {};
+    if (ui.feedbackDialog) {
+      ui.feedbackDialog.hidden = true;
+    }
+    if (opts.reset) {
+      if (ui.feedbackNameInput) {
+        ui.feedbackNameInput.value = "";
+      }
+      if (ui.feedbackMessageInput) {
+        ui.feedbackMessageInput.value = "";
+      }
+    }
+    updateFeedbackMessageCounter();
+    syncDialogBodyLock();
+  }
+
+  function openFeedbackDialog() {
+    if (!ui.feedbackDialog) {
+      return;
+    }
+    if (!hasConnectedActiveEvent() || !roomRef || !roomId) {
+      setStatus("Isi Event ID aktif terlebih dahulu sebelum kirim feedback.", "warn");
+      return;
+    }
+    ui.feedbackDialog.hidden = false;
+    updateFeedbackMessageCounter();
+    syncDialogBodyLock();
+    var focusTarget = ui.feedbackNameInput || ui.feedbackMessageInput || ui.feedbackSubmitBtn;
+    if (focusTarget && typeof focusTarget.focus === "function") {
+      focusTarget.focus();
+    }
+  }
+
+  function submitFeedbackForm(event) {
+    if (event && typeof event.preventDefault === "function") {
+      event.preventDefault();
+    }
+    if (feedbackSubmitInFlight) {
+      return;
+    }
+    if (!hasConnectedActiveEvent() || !roomRef || !roomId) {
+      setStatus("Feedback hanya bisa dikirim saat Event ID aktif.", "warn");
+      return;
+    }
+
+    var reporterName = sanitizeFeedbackName(ui.feedbackNameInput ? ui.feedbackNameInput.value : "");
+    var message = sanitizeFeedbackMessage(ui.feedbackMessageInput ? ui.feedbackMessageInput.value : "");
+    if (!message) {
+      setStatus("Kolom pesan wajib diisi.", "warn");
+      if (ui.feedbackMessageInput && typeof ui.feedbackMessageInput.focus === "function") {
+        ui.feedbackMessageInput.focus();
+      }
+      return;
+    }
+
+    var submittedAtMs = Date.now();
+    var roomPathId = common.composeRoomPathId(roomId, roomAccessKey);
+    var feedbackRef = roomRef.child("adminFeedbackReports").push();
+    var feedbackId = feedbackRef && feedbackRef.key ? String(feedbackRef.key) : common.randomId("feedback");
+    var payload = {
+      id: feedbackId,
+      roomId: roomId,
+      roomPathId: roomPathId,
+      reporterName: reporterName || "Anonim",
+      message: message,
+      messageLength: message.length,
+      submittedAt: submittedAtMs,
+      submittedAtIso: new Date(submittedAtMs).toISOString(),
+      source: "admin_panel",
+      adminSessionId: adminSessionId,
+      adminClientId: adminClientId
+    };
+    var patch = {};
+    patch["adminFeedbackReports/" + feedbackId] = payload;
+    applyRoomMetaPatch(patch, "admin-feedback", submittedAtMs);
+
+    setFeedbackSubmitting(true);
+    roomRef.update(patch).then(function () {
+      closeFeedbackDialog({ reset: true });
+      setStatus("Feedback berhasil dikirim. Terima kasih.", "ok");
+      setFeedbackSubmitting(false);
+      updateControlAccessState();
+    }).catch(function (error) {
+      setStatus("Gagal mengirim feedback. Coba beberapa saat lagi.", "error");
+      if (common && typeof common.reportClientIndicator === "function") {
+        common.reportClientIndicator("AdminFeedbackSubmitFailed", "Pengiriman feedback dari admin gagal.", {
+          key: "admin_feedback_submit_failed",
+          roomId: roomId,
+          roomPathId: roomPathId,
+          error: error && error.message ? String(error.message) : "update_failed",
+          tags: ["feedback", "admin"]
+        });
+      }
+      setFeedbackSubmitting(false);
+      updateControlAccessState();
     });
   }
 
@@ -1487,6 +2013,41 @@
     updateEntryCount();
   }
 
+  function getDisplayPresenceSnapshot() {
+    var nowMs = Date.now();
+    var hasPresence = lastDisplaySeenAt > 0;
+    var ageMs = hasPresence ? Math.max(0, nowMs - lastDisplaySeenAt) : 0;
+    var inReconnectGrace = hasPresence && nowMs <= displayReconnectGraceUntilMs;
+    var isSpinFresh = hasPresence && ageMs <= DISPLAY_SPIN_STALE_MS;
+    var isUiFresh = hasPresence && ageMs <= DISPLAY_UI_STALE_MS;
+    var uiState = "none";
+
+    if (!hasPresence) {
+      uiState = "none";
+    } else if (isSpinFresh) {
+      uiState = "connected";
+    } else if (isUiFresh || inReconnectGrace) {
+      uiState = "unstable";
+    } else {
+      uiState = "disconnected";
+    }
+
+    return {
+      hasPresence: hasPresence,
+      ageMs: ageMs,
+      isSpinFresh: isSpinFresh,
+      isUiFresh: isUiFresh,
+      inReconnectGrace: inReconnectGrace,
+      uiState: uiState
+    };
+  }
+
+  function triggerDisplayReconnectGrace() {
+    displayReconnectGraceUntilMs = Date.now() + DISPLAY_RECONNECT_GRACE_MS;
+    updateDisplayReadyFromPresence();
+    updateInfoPanelIndicators();
+  }
+
   function setDisplayReady(nextValue) {
     var value = Boolean(nextValue);
     if (displayReady === value) {
@@ -1495,6 +2056,7 @@
     var wasReady = displayReady;
     displayReady = value;
     if (!wasReady && displayReady && roomRef && roomId && isEventIdActive()) {
+      displayReconnectGraceUntilMs = 0;
       var displayConnectedToast = lastDisplayClientLabel
         ? "Display terhubung: " + lastDisplayClientLabel + "."
         : "Display terhubung.";
@@ -1505,8 +2067,12 @@
   }
 
   function updateDisplayReadyFromPresence() {
-    var isFresh = Date.now() - lastDisplaySeenAt <= DISPLAY_STALE_MS;
-    setDisplayReady(isFresh);
+    var snapshot = getDisplayPresenceSnapshot();
+    var wasDisplayReady = displayReady;
+    setDisplayReady(snapshot.isSpinFresh);
+    if (wasDisplayReady === displayReady) {
+      updateInfoPanelIndicators();
+    }
   }
 
   function adoptInFlightSpinForController() {
@@ -1731,6 +2297,7 @@
     var now = Date.now();
     roomRef.child("adminPresence").set({
       sessionId: adminSessionId,
+      clientId: adminClientId,
       roomId: roomId,
       lastSeen: now
     });
@@ -1746,6 +2313,7 @@
       }
       return {
         sessionId: adminSessionId,
+        clientId: adminClientId,
         roomId: roomId,
         claimedAt: Number(payload.claimedAt) > 0 ? Number(payload.claimedAt) : now,
         lastSeen: now
@@ -1847,13 +2415,20 @@
       return Boolean(roomId);
     }
 
-    var normalizedRoomId = common.sanitizeRoomId(ui.roomIdInput.value);
+    var displayRoomId = sanitizeRoomIdDisplayValue(ui.roomIdInput.value);
+    var normalizedRoomId = common.sanitizeRoomId(displayRoomId);
     var normalizedRoomAccessKey = resolveRoomAccessKey(normalizedRoomId, roomAccessKey);
-    ui.roomIdInput.value = normalizedRoomId;
+    ui.roomIdInput.value = displayRoomId;
+    if (normalizedRoomId && displayRoomId) {
+      saveStoredRoomIdDisplay(normalizedRoomId, displayRoomId);
+      if (roomRef && normalizedRoomId === roomId) {
+        pushRoomIdDisplayToMeta(roomRef, normalizedRoomId, displayRoomId);
+      }
+    }
     if (normalizedRoomId !== roomId || normalizedRoomAccessKey !== roomAccessKey || !roomRef) {
       isRoomIdDirty = false;
       updateEntryCount();
-      return connectRoom(normalizedRoomId, normalizedRoomAccessKey);
+      return connectRoom(normalizedRoomId, normalizedRoomAccessKey, displayRoomId);
     }
     isRoomIdDirty = false;
     updateEntryCount();
@@ -1908,6 +2483,7 @@
     var raw = value && typeof value === "object" ? value : {};
     var minSpinMs = Number(raw.minSpinMs);
     var audioTickEnabled = true;
+    var winnerZoomEnabled = false;
     if (!Number.isFinite(minSpinMs)) {
       minSpinMs = 5000;
     }
@@ -1915,10 +2491,14 @@
     if (typeof raw.audioTickEnabled === "boolean") {
       audioTickEnabled = raw.audioTickEnabled;
     }
+    if (typeof raw.winnerZoomEnabled === "boolean") {
+      winnerZoomEnabled = raw.winnerZoomEnabled;
+    }
     return {
       minSpinMs: minSpinMs,
       autoRemove: Boolean(raw.autoRemove),
-      audioTickEnabled: audioTickEnabled
+      audioTickEnabled: audioTickEnabled,
+      winnerZoomEnabled: winnerZoomEnabled
     };
   }
 
@@ -1938,10 +2518,15 @@
     if (ui.spinTickAudioEnabled) {
       audioTickEnabled = Boolean(ui.spinTickAudioEnabled.checked);
     }
+    var winnerZoomEnabled = false;
+    if (ui.winnerZoomEnabled) {
+      winnerZoomEnabled = Boolean(ui.winnerZoomEnabled.checked);
+    }
     return {
       minSpinMs: Math.round(minSpinSeconds * 1000),
       autoRemove: Boolean(ui.autoRemoveWinner.checked),
-      audioTickEnabled: audioTickEnabled
+      audioTickEnabled: audioTickEnabled,
+      winnerZoomEnabled: winnerZoomEnabled
     };
   }
 
@@ -2353,6 +2938,9 @@
     if (ui.spinTickAudioEnabled) {
       ui.spinTickAudioEnabled.checked = statePayload.settings.audioTickEnabled !== false;
     }
+    if (ui.winnerZoomEnabled) {
+      ui.winnerZoomEnabled.checked = statePayload.settings.winnerZoomEnabled === true;
+    }
 
     if (ui.winnerCategoryInput) {
       ui.winnerCategoryInput.value = statePayload.bannerContext.category;
@@ -2414,8 +3002,9 @@
   }
 
   function buildStateSnapshot() {
+    var entriesSnapshot = getCurrentEntriesSnapshot();
     return {
-      entries: parseEntries(ui.entriesInput && ui.entriesInput.value),
+      entries: entriesSnapshot.entries.slice(),
       settings: readSettings(),
       appearance: readAppearance(),
       bannerContext: readBannerContext(),
@@ -2543,6 +3132,26 @@
         (error && (error.code || error.message)) || ""
       ).toLowerCase();
       var isPermissionDenied = errorCode.indexOf("permission_denied") >= 0 || errorCode.indexOf("permission denied") >= 0;
+      if (common && typeof common.reportClientIndicator === "function") {
+        common.reportClientIndicator(
+          isPermissionDenied ? "AdminSyncPermissionDenied" : "AdminRealtimeSyncDegraded",
+          isPermissionDenied ?
+            "Akses room ditolak saat sinkronisasi admin." :
+            "Sinkronisasi realtime admin terganggu.",
+          {
+            key: isPermissionDenied ? "admin_sync_permission_denied" : "admin_sync_degraded",
+            severity: isPermissionDenied ? "warning" : "error",
+            cooldownMs: 30000,
+            tags: ["realtime_sync", "room_access"],
+            context: {
+              roomId: targetRoomId || "-",
+              hasLocalFallback: Boolean(localFallback),
+              code: errorCode || "-"
+            },
+            roomId: targetRoomId || ""
+          }
+        );
+      }
 
       if (localFallback) {
         applyStateToUI(localFallback);
@@ -2572,19 +3181,24 @@
   function handleDisplayPresenceSnapshot(snapshot) {
     var payload = snapshot && typeof snapshot.val === "function" ? snapshot.val() : null;
     if (!payload || typeof payload !== "object") {
-      lastDisplaySeenAt = 0;
+      if (lastDisplaySeenAt > 0) {
+        displayReconnectGraceUntilMs = Date.now() + DISPLAY_RECONNECT_GRACE_MS;
+      }
       lastDisplayClientLabel = "";
       displayAppliedStateId = "";
       displayAppliedEntriesSignature = "";
       displayAppliedEntriesCount = -1;
+      displayAudioRuntime = createDefaultDisplayAudioRuntime();
       updateDisplayReadyFromPresence();
       updateEntryCount();
       return;
     }
+    hasDisplayLinkBeenClicked = true;
     var seenAt = Number(payload.lastSeen) || 0;
     if (seenAt > lastDisplaySeenAt) {
       lastDisplaySeenAt = seenAt;
     }
+    displayReconnectGraceUntilMs = 0;
     lastDisplayClientLabel = sanitizeDisplayClientLabel(payload.clientLabel);
     displayAppliedStateId = typeof payload.appliedStateId === "string" ? payload.appliedStateId : "";
     displayAppliedEntriesSignature = typeof payload.appliedEntriesSignature === "string"
@@ -2594,6 +3208,7 @@
     displayAppliedEntriesCount = Number.isFinite(presenceEntriesCount)
       ? Math.max(0, Math.round(presenceEntriesCount))
       : -1;
+    displayAudioRuntime = sanitizeDisplayAudioRuntime(payload.audio);
     updateDisplayReadyFromPresence();
     updateEntryCount();
   }
@@ -2674,20 +3289,27 @@
     onSpinResult(payload);
   }
 
-  function connectRoom(nextRoomId, nextRoomAccessKey) {
+  function connectRoom(nextRoomId, nextRoomAccessKey, nextRoomIdDisplay) {
     var previousRoomId = roomId;
     var previousRoomAccessKey = roomAccessKey;
     var previousRoomRef = roomRef;
     var previousWasActiveAdmin = isActiveAdmin;
     var candidateRoomId = typeof nextRoomId === "string" ? nextRoomId : roomId;
     var candidateRoomAccessKey = typeof nextRoomAccessKey === "string" ? nextRoomAccessKey : roomAccessKey;
+    var candidateRoomIdDisplay = typeof nextRoomIdDisplay === "string" ? nextRoomIdDisplay : "";
     var token = 0;
     clearRoomIdAutoCommitTimer();
     closeWinnerDecisionDialog("cancel");
     roomId = common.sanitizeRoomId(candidateRoomId);
     roomAccessKey = resolveRoomAccessKey(roomId, candidateRoomAccessKey);
+    var preferredRoomIdDisplay = sanitizeRoomIdDisplayForRoom(roomId, candidateRoomIdDisplay);
+    var storedRoomIdDisplay = loadStoredRoomIdDisplay(roomId);
+    var resolvedRoomIdDisplay = preferredRoomIdDisplay || storedRoomIdDisplay || roomId;
     if (ui.roomIdInput) {
-      ui.roomIdInput.value = roomId;
+      ui.roomIdInput.value = resolvedRoomIdDisplay;
+      if (roomId && resolvedRoomIdDisplay && resolvedRoomIdDisplay !== roomId) {
+        saveStoredRoomIdDisplay(roomId, resolvedRoomIdDisplay);
+      }
     }
     isRoomIdDirty = false;
     if (roomId && roomAccessKey) {
@@ -2742,6 +3364,7 @@
     lastSpinResultId = "";
     lastKnownDisplayRotation = NaN;
     lastDisplaySeenAt = 0;
+    displayReconnectGraceUntilMs = 0;
     lastDisplayClientLabel = "";
     lastAdminStateId = "";
     isActiveAdmin = false;
@@ -2756,6 +3379,7 @@
     displayAppliedStateId = "";
     displayAppliedEntriesSignature = "";
     displayAppliedEntriesCount = -1;
+    displayAudioRuntime = createDefaultDisplayAudioRuntime();
     isAdminStateWriteInFlight = false;
     adminStateWriteSeq = 0;
     adminStateWriteAckSeq = 0;
@@ -2777,21 +3401,22 @@
       return false;
     }
 
-    if (!authReady) {
-      setStatus("Menyiapkan koneksi aman...", "info", { toast: false });
-      return false;
-    }
-
     roomRef = common.createRoomRef(roomId, roomAccessKey);
     if (!roomRef) {
       setStatus("Layanan sinkronisasi aman belum siap.", "error");
       return false;
+    }
+    if (preferredRoomIdDisplay) {
+      pushRoomIdDisplayToMeta(roomRef, roomId, preferredRoomIdDisplay);
     }
     touchRoomMeta("admin-connect", Date.now());
 
     token = roomHydrationToken;
     var connectedRoomRef = roomRef;
     var connectedRoomId = roomId;
+    if (!preferredRoomIdDisplay) {
+      hydrateRoomIdDisplayFromMeta(connectedRoomRef, connectedRoomId, token);
+    }
     setHydratingState(true, "Memuat data peserta Event ID: " + roomId + "...");
     attachRoomListener(roomRef.child("displayPresence"), "value", handleDisplayPresenceSnapshot);
     attachRoomListener(roomRef.child(ACTIVE_ADMIN_NODE_KEY), "value", handleActiveAdminSnapshot);
@@ -2871,21 +3496,22 @@
   }
 
   function updateInfoPanelIndicators() {
+    var authLocked = isAuthLocked();
     var displayTone = "warn";
     var displayStateLabel = "NONE";
     var displayStateDetail = "Belum dibuka";
-    var entriesCount = ui.entriesInput ? parseEntries(ui.entriesInput.value).length : 0;
+    var entriesCount = ui.entriesInput ? getCurrentEntriesSnapshot().count : 0;
     var winsCount = Array.isArray(winnerHistory) ? winnerHistory.length : 0;
     var entriesLabel = entriesCount === 0 && winsCount === 0
       ? "NONE"
       : entriesCount + " DATA | " + winsCount + " WIN";
     var entriesTone = entriesCount > 0 ? "ok" : "warn";
     var hasActiveEventId = isEventIdActive();
-    if (!hasDisplayLinkBeenClicked) {
-      displayTone = "warn";
-      displayStateLabel = "NONE";
-      displayStateDetail = "Belum dibuka";
-    } else if (!hasActiveEventId) {
+    var displaySnapshot = getDisplayPresenceSnapshot();
+    var displayAgeSeconds = displaySnapshot.hasPresence
+      ? Math.max(1, Math.round(displaySnapshot.ageMs / 1000))
+      : 0;
+    if (!hasActiveEventId) {
       displayTone = "warn";
       displayStateLabel = "NONE";
       displayStateDetail = "Event ID belum aktif";
@@ -2893,12 +3519,26 @@
       displayTone = "info";
       displayStateLabel = "DISCONNECTED";
       displayStateDetail = "Mengecek koneksi";
-    } else if (displayReady) {
+    } else if (displaySnapshot.uiState === "connected") {
       displayTone = "ok";
       displayStateLabel = lastDisplayClientLabel
         ? String(lastDisplayClientLabel).toUpperCase()
         : "CONNECTED";
       displayStateDetail = "Connected";
+    } else if (displaySnapshot.uiState === "unstable") {
+      displayTone = "info";
+      displayStateLabel = "UNSTABLE";
+      displayStateDetail = "Heartbeat melambat (" + displayAgeSeconds + " dtk)";
+    } else if (displaySnapshot.hasPresence || hasDisplayLinkBeenClicked) {
+      displayTone = "warn";
+      displayStateLabel = "DISCONNECTED";
+      displayStateDetail = displayAgeSeconds > 0
+        ? ("Last seen " + displayAgeSeconds + " dtk lalu")
+        : "Display belum terdeteksi";
+    } else {
+      displayTone = "warn";
+      displayStateLabel = "NONE";
+      displayStateDetail = "Belum dibuka";
     }
 
     var roundIndicator = getRoundModeIndicator();
@@ -2914,7 +3554,9 @@
     }
     if (ui.roomIdInput) {
       ui.roomIdInput.classList.toggle("is-connected", isRoomConnected);
-      if (isRoomConnected) {
+      if (authLocked) {
+        ui.roomIdInput.setAttribute("title", "Isi Event ID.");
+      } else if (isRoomConnected) {
         ui.roomIdInput.setAttribute("title", "Event ID aktif.");
       } else {
         ui.roomIdInput.removeAttribute("title");
@@ -2923,7 +3565,7 @@
       if (typeof ui.roomIdInput.closest === "function") {
         roomInputWrap = ui.roomIdInput.closest(".room-input-wrap");
       }
-      var shouldHighlightEventId = Boolean(!isRoomConnected && !isHydratingState);
+      var shouldHighlightEventId = Boolean(!authLocked && !isRoomConnected && !isHydratingState);
       if (roomInputWrap) {
         roomInputWrap.classList.toggle("is-priority", shouldHighlightEventId);
       }
@@ -2973,6 +3615,7 @@
       ui.panelIndicatorEntries.setAttribute("title", "Peserta aktif: " + entriesLabel);
       ui.panelIndicatorEntries.setAttribute("aria-label", "Peserta aktif " + entriesLabel);
     }
+    updateSpinTickAudioRuntimeVisual();
   }
 
   function dismissToastNode(node) {
@@ -3175,7 +3818,7 @@
       clearTimeout(entriesActionTimer);
       entriesActionTimer = 0;
     }
-    queuedEntriesAction = "";
+    queuedEntriesActions = [];
     if (entriesActionBusy) {
       entriesActionBusy = false;
       updateControlAccessState();
@@ -3185,37 +3828,40 @@
   function executeEntriesAction(actionKey) {
     if (actionKey === "shuffle") {
       if (!ensureControllerAccess("mengacak daftar nama")) {
-        return;
+        return false;
       }
 
       var shuffleSource = parseEntries(ui.entriesInput.value);
       if (shuffleSource.length < 2) {
         setStatus("Data hanya satu.", "warn");
-        return;
+        return false;
       }
       writeEntries(shuffleEntries(shuffleSource));
       setStatus("Daftar nama berhasil diacak.", "ok", { toast: false });
-      return;
+      return true;
     }
 
     if (actionKey === "sort") {
       if (!ensureControllerAccess("mengurutkan daftar nama")) {
-        return;
+        return false;
       }
 
       var sortSource = parseEntries(ui.entriesInput.value);
       if (sortSource.length === 0) {
         setStatus("Data masih kosong.", "warn");
-        return;
+        return false;
       }
       writeEntries(sortEntriesAlphabetical(sortSource));
       setStatus("Daftar nama berhasil diurutkan A-Z.", "ok", { toast: false });
+      return true;
     }
+
+    return false;
   }
 
   function runQueuedEntriesAction() {
     entriesActionFrame = 0;
-    if (!queuedEntriesAction) {
+    if (!queuedEntriesActions.length) {
       if (entriesActionBusy && !entriesActionTimer) {
         entriesActionBusy = false;
         updateControlAccessState();
@@ -3235,24 +3881,37 @@
       return;
     }
 
-    var action = queuedEntriesAction;
-    queuedEntriesAction = "";
+    var action = queuedEntriesActions.shift();
     lastEntriesActionAt = Date.now();
-    executeEntriesAction(action);
+    var completed = executeEntriesAction(action);
+    if (!completed) {
+      queuedEntriesActions = [];
+    }
 
-    if (queuedEntriesAction && !entriesActionFrame) {
+    if (queuedEntriesActions.length && !entriesActionFrame) {
       entriesActionFrame = requestAnimationFrame(runQueuedEntriesAction);
       return;
     }
 
-    if (!entriesActionTimer && !entriesActionFrame && !queuedEntriesAction && entriesActionBusy) {
+    if (!entriesActionTimer && !entriesActionFrame && !queuedEntriesActions.length && entriesActionBusy) {
       entriesActionBusy = false;
       updateControlAccessState();
     }
   }
 
   function queueEntriesAction(actionKey) {
-    queuedEntriesAction = actionKey === "sort" ? "sort" : "shuffle";
+    var normalizedAction = actionKey === "sort" ? "sort" : "shuffle";
+    if (normalizedAction === "shuffle") {
+      if (queuedEntriesActions.length < 80) {
+        queuedEntriesActions.push("shuffle");
+      }
+    } else if (
+      !queuedEntriesActions.length ||
+      queuedEntriesActions[queuedEntriesActions.length - 1] !== "sort"
+    ) {
+      queuedEntriesActions.push("sort");
+    }
+
     if (!entriesActionBusy) {
       entriesActionBusy = true;
       updateControlAccessState();
@@ -3338,8 +3997,8 @@
   }
 
   function updateEntryCount() {
-    var entriesList = parseEntries(ui.entriesInput.value);
-    var count = entriesList.length;
+    var entriesSnapshot = getCurrentEntriesSnapshot();
+    var count = entriesSnapshot.count;
     var countText = count > MAX_DISPLAY_ENTRIES
       ? "MAX " + count + " DATA"
       : count + " DATA";
@@ -3354,7 +4013,7 @@
     if (ui.entryCountChecks) {
       ui.entryCountChecks.hidden = count === 0;
     }
-    updateEntrySyncIndicator(buildEntriesSignature(entriesList), count);
+    updateEntrySyncIndicator(entriesSnapshot.signature, count);
     var readyMode = awaitingContinue;
     var roomHasId = Boolean(roomId);
     var roomReady = Boolean(roomRef && roomHasId && !isHydratingState);
@@ -3367,6 +4026,16 @@
     }
     updateControlAccessState();
     updateInfoPanelIndicators();
+  }
+
+  function scheduleEntryCountUpdate() {
+    if (entryCountUpdateFrame) {
+      return;
+    }
+    entryCountUpdateFrame = requestAnimationFrame(function () {
+      entryCountUpdateFrame = 0;
+      updateEntryCount();
+    });
   }
 
   function setWinner(name, contextValue) {
@@ -3411,6 +4080,19 @@
     clearSpinCommandNode();
     updateEntryCount();
     setStatus(message, "error");
+    if (common && typeof common.reportClientIndicator === "function") {
+      common.reportClientIndicator("AdminSpinRequestFailed", "Permintaan spin gagal.", {
+        key: "admin_spin_request_failed",
+        severity: "error",
+        cooldownMs: 20000,
+        tags: ["spin", "realtime_sync"],
+        context: {
+          roomId: roomId || "-",
+          reason: String(message || "").slice(0, 240)
+        },
+        roomId: roomId || ""
+      });
+    }
   }
 
   function clearPendingAdminStatePost() {
@@ -3498,7 +4180,8 @@
 
     adminStatePostPending = true;
     if (adminStatePostTimer) {
-      return Promise.resolve();
+      clearTimeout(adminStatePostTimer);
+      adminStatePostTimer = 0;
     }
 
     adminStatePostTimer = setTimeout(function () {
@@ -3771,6 +4454,20 @@
 
     if (message.error) {
       setStatus("SPIN gagal: " + message.error, "error");
+      if (common && typeof common.reportClientIndicator === "function") {
+        common.reportClientIndicator("AdminSpinExecutionFailed", "Display melaporkan spin gagal.", {
+          key: "admin_spin_execution_failed",
+          severity: "error",
+          cooldownMs: 20000,
+          tags: ["spin", "display_feedback"],
+          context: {
+            roomId: roomId || "-",
+            spinId: String(message.spinId || "").slice(0, 120),
+            displayError: String(message.error || "").slice(0, 240)
+          },
+          roomId: roomId || ""
+        });
+      }
       activeSpinAutoRemove = false;
       clearPendingContinuation();
       updateEntryCount();
@@ -3866,20 +4563,24 @@
   }
 
   function bootstrapSecureRealtime() {
-    setStatus("Menyiapkan koneksi aman...", "info", { toast: false });
-    common.ensureAnonymousAuth({ optional: true }).then(function (user) {
-      authReady = true;
-      if (user) {
-        setStatus("Koneksi aman aktif (ANONYMOUS AUTH).", "ok", { toast: false });
-      }
-      connectRoom(roomId, roomAccessKey);
-    }).catch(function () {
-      authReady = true;
-      connectRoom(roomId, roomAccessKey);
-    });
+    setStatus("Silakan isi Event ID untuk memulai sinkronisasi.", "warn", { toast: false });
+    updateAdminAuthUi();
+    connectRoom(roomId, roomAccessKey);
   }
 
   function bindRealtimeLifecycle() {
+    window.addEventListener("online", function () {
+      triggerDisplayReconnectGrace();
+    });
+    window.addEventListener("focus", function () {
+      triggerDisplayReconnectGrace();
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) {
+        triggerDisplayReconnectGrace();
+      }
+    });
+
     window.addEventListener("beforeunload", function () {
       var activeBeforeUnload = isActiveAdmin;
       clearRoomIdAutoCommitTimer();
@@ -4056,9 +4757,40 @@
         }
       });
     }
+    if (ui.feedbackTriggerBtn) {
+      ui.feedbackTriggerBtn.addEventListener("click", function () {
+        openFeedbackDialog();
+      });
+    }
+    if (ui.feedbackCancelBtn) {
+      ui.feedbackCancelBtn.addEventListener("click", function () {
+        closeFeedbackDialog();
+      });
+    }
+    if (ui.feedbackDialog) {
+      ui.feedbackDialog.addEventListener("click", function (event) {
+        if (
+          feedbackSubmitInFlight ||
+          !event.target ||
+          !event.target.classList ||
+          !event.target.classList.contains("winner-decision-backdrop")
+        ) {
+          return;
+        }
+        closeFeedbackDialog();
+      });
+    }
+    if (ui.feedbackMessageInput) {
+      ui.feedbackMessageInput.addEventListener("input", function () {
+        updateFeedbackMessageCounter();
+      });
+    }
+    if (ui.feedbackForm) {
+      ui.feedbackForm.addEventListener("submit", submitFeedbackForm);
+    }
 
     ui.entriesInput.addEventListener("input", function () {
-      updateEntryCount();
+      scheduleEntryCountUpdate();
       postAdminState({ debounce: true });
     });
 
@@ -4069,8 +4801,7 @@
         scheduleRoomIdAutoCommit(EVENT_ID_AUTO_COMMIT_DELAY_MS);
       });
       ui.roomIdInput.addEventListener("blur", function () {
-        var normalizedRoomId = common.sanitizeRoomId(ui.roomIdInput.value);
-        ui.roomIdInput.value = normalizedRoomId;
+        ui.roomIdInput.value = sanitizeRoomIdDisplayValue(ui.roomIdInput.value);
         commitRoomIdFromInput();
       });
     }
@@ -4147,11 +4878,26 @@
     if (ui.sliceTextColorSwitch) {
       ui.sliceTextColorSwitch.addEventListener("change", postAdminState);
     }
+    if (ui.winnerZoomEnabled) {
+      ui.winnerZoomEnabled.addEventListener("change", postAdminState);
+    }
     if (ui.spinTickAudioEnabled) {
-      ui.spinTickAudioEnabled.addEventListener("change", postAdminState);
+      ui.spinTickAudioEnabled.addEventListener("change", function () {
+        updateSpinTickAudioRuntimeVisual();
+        postAdminState();
+      });
     }
 
     window.addEventListener("keydown", function (event) {
+      if (
+        event.key === "Escape" &&
+        ui.feedbackDialog &&
+        !ui.feedbackDialog.hidden &&
+        !feedbackSubmitInFlight
+      ) {
+        closeFeedbackDialog();
+        return;
+      }
       if (event.key === "Escape" && ui.exportChoiceDialog && !ui.exportChoiceDialog.hidden) {
         closeExportChoiceDialog("cancel");
         return;
@@ -4175,10 +4921,13 @@
   }
 
   function init() {
+    if (redirectToCanonicalAdminOriginIfNeeded()) {
+      return;
+    }
     runInitialPageLoader();
     scheduleInitialGuideToasts();
     if (ui.roomIdInput) {
-      ui.roomIdInput.value = roomId;
+      ui.roomIdInput.value = resolveRoomIdDisplayValue(roomId, "");
     }
     ui.minSpinSeconds.value = String(sanitizeSpinSeconds(ui.minSpinSeconds.value));
     updateSpinDurationLabel(ui.minSpinSeconds.value);
@@ -4189,7 +4938,10 @@
     setHydratingState(false);
     bindUI();
     bindHelpTooltips();
+    updateFeedbackMessageCounter();
+    setFeedbackSubmitting(false);
     bindRealtimeLifecycle();
+    updateAdminAuthUi();
     bootstrapSecureRealtime();
   }
 
